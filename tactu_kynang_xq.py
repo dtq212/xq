@@ -20,8 +20,24 @@ from bando_xq import _laycongs
 KHOANGCACHKHONGLUOTGANCONG = 6
 
 
-# Phái có "tancongvatly" ("kill") trong danh sách ưu tiên riêng (dùng khi bật Chỉ dùng Tự động tấn công)
-PHAICOTANCONGVATLYRIENG = ("duongmon", "daohoanguyen", "camvequan")
+# Tấn công tối giản (người dùng 2026-12-01, để bot bớt lộ): mỗi phái chỉ làm vài việc, phái không có trong bảng thì không tấn công gì
+#   Đào Hoa Nguyên: chỉ "kill" (đánh thường) + tiếp cận; trong Chiến trường thêm Thốn Kình / Lạc Kích (_is_chieudaohoatancongtoigian)
+#   Mao Sơn / Vân Mộng Cốc: chỉ chiêu buff (bản thân / đồng đội) và gọi / nuôi đệ (bảo thú triệu hồi) trong KYNANGTANCONGTOIGIANs,
+#   Mao Sơn thêm 4 debuff Thực Cốt / Thực Giáp / Thực Tâm / Ám Ma Nhập Thể; không chiêu đánh, không trận, không khống chế,
+#   không chạy lại gần mục tiêu để đánh
+PHAITANCONGTOIGIANs = ("daohoanguyen", "maoson", "vanmongcoc")
+KYNANGTANCONGTOIGIANs = {
+    "maoson": (VITRIKYNANG_LUUHUYETTHUAT, VITRIKYNANG_TETHANTUONG, VITRIKYNANG_MENHTE, VITRIKYNANG_HUYETTE,
+               VITRIKYNANG_TRIEUHOICUONGTHI, VITRIKYNANG_TRIEUHOITHIENBINH, VITRIKYNANG_TRIEUHOIQUYTOT,
+               VITRIKYNANG_HUYETMACHU, VITRIKYNANG_THANTUEPHAPCHU, VITRIKYNANG_DITINHDAIPHAP,
+               # 4 chiêu debuff lên địch vẫn dùng (người dùng 2026-12-01: chế độ này Mao Sơn dùng cả buff lẫn debuff)
+               VITRIKYNANG_THUCCOT, VITRIKYNANG_THUCGIAP, VITRIKYNANG_THUCTAM, VITRIKYNANG_AMMANHAPTHE),
+    "vanmongcoc": (VITRIKYNANG_RAIDAUTHANHBINH, VITRIKYNANG_CAITUHOANSINH, VITRIKYNANG_TAYTRANQUYET, VITRIKYNANG_CAMLOTRI,
+                   VITRIKYNANG_KHIETVANQUYET, VITRIKYNANG_SOTRI, VITRIKYNANG_NGANCHAMDOACH, VITRIKYNANG_KIMCHAMDOACH,
+                   VITRIKYNANG_CUONGTHETHUAT, VITRIKYNANG_LINHKHIHOTHE),
+}
+# Bước di chuyển không gắn kỹ năng vẫn cho Mao Sơn / Vân Mộng Cốc khi Tấn công tối giản: chạy vừa tầm buff đồng đội, lùi giữ khoảng cách
+LOAIDICHUYENTANCONGTOIGIANs = ("dichuyentiepcanbuff", "dichuyengiukhoangcach")
 
 
 class TacTuKyNang:
@@ -114,6 +130,8 @@ class TacTuKyNang:
                     diachimuctieu = self.moitruong.get_diachicosothongtinnhanvatmuctieudangchon()
                     self._idmuctieudamodau = self.moitruong.get_iddoituong(diachimuctieu) if diachimuctieu else None
             self._is_sansangchieudaohoatruoc_map[idkynang] = is_sansang
+        # Đã gỡ 29/11: delay 0 sau đòn đánh thường (chờ số bay đánh thường). Đo log 342 / 347: chỉ 4/211 và 21/448 lần delay 0 được mở
+        # nhờ đánh thường (~2-5%), không đáng độ phức tạp (người dùng: chỉ giữ logic đủ đúng)
         return self._idchieudaohoavuanhan in VITRIKYNANGDELAY0NOICHIEUDAOHOAs \
             and thoidiemhientai - self._thoidiemchieudaohoavuanhan < THOIGIANCHANDELAY0LIENTIEP
 
@@ -337,7 +355,7 @@ class TacTuKyNang:
         # Đang di chuyển xa đích > 3 ô và nội lực trên mức % đặt ở giao diện thì dùng chiêu lướt về phía đích: Thục Sơn Khai Thiên Tịch
         # Địa (nhắm thẳng đích), Côn Luân Đằng Vân Giá Vũ (dịch chuyển tới điểm chọn trong tầm đánh xa: đích xa hơn thì nhắm điểm trên
         # đường thẳng tới đích, cách bản thân tầm xa - 0.5 ô). Trả về True khi đã dùng
-        if self._is_chidungtudongtancong:
+        if self.get_is_tancongtoigian():
             return False
         tenmonphai = self.moitruong.get_tenmonphai()
         chieuluot = {"thucson": VITRIKYNANG_KHAITHIENTICHDIA, "conluan": VITRIKYNANG_DANGVANGIAVU}.get(tenmonphai)
@@ -1087,9 +1105,8 @@ class TacTuKyNang:
 
         # Đang lùi giữ khoảng cách với kẻ tấn công: bỏ chiêu đánh, phủ đầu, mọi bước tiếp cận và Lôi Động Cửu Thiên (vận khí đứng yên 6s),
         # chỉ còn buff / hồi máu / triệu hồi... để "buff xong chạy". Trả về (False, False) để thử kỹ năng tiếp theo trong danh sách
-        # Chỉ dùng Tự động tấn công: bỏ mọi kỹ năng thật (có vị trí kỹ năng: chiêu đánh, buff, triệu hồi...), chỉ còn "kill" và các bước
-        # di chuyển / tiếp cận của phái (giữ cách đánh thường riêng từng phái, vd Đường Môn đi vòng vật cản). Thử mục kế tiếp trong danh sách
-        if self._is_chidungtudongtancong and vitrikynang is not None and loaikynang.startswith("sudungkynang"):
+        # Tấn công tối giản: mục không được phép với phái này (xem PHAITANCONGTOIGIANs) thì bỏ, thử mục kế tiếp trong danh sách
+        if self.get_is_tancongtoigian() and not self._is_duocphepkhitancongtoigian(vitrikynang, loaikynang, diachimuctieu):
             return False, False
 
         # Buff / hồi máu lên đồng đội: mình bật PK thì người đó phải cùng chế độ PK với mình (người dùng 2026-11-25: mình PK Bang, đồng
@@ -1098,18 +1115,15 @@ class TacTuKyNang:
         if loaikynang in ("sudungkynanglendongdoi", "dichuyentiepcanbuff") and diachimuctieu and self._is_khacmaupkdongdoi(diachimuctieu):
             return False, False
 
-        # Tân Thủ Thôn / Chu Quốc (BANDOKHONGTANCONGs) là thành an toàn: không buff bản thân / đồng đội (Hộ Thể Kim Cang, Tiểu Chu Thiên,
-        # Trấn Cổ Thần Uy, Phong Ấn Thuật...) và không chạy lại gần đồng đội để buff. Chiêu đánh ở đây vốn đã không có mục tiêu
-        # (action_tudongtimkiemmuctieu bỏ chọn) nên chặn mọi kỹ năng thật là đủ, gồm cả buff dạng "khongmuctieu" / "muctieu"
-        # Cả bước tiếp cận gắn với kỹ năng (vitrikynang khác None, vd Mao Sơn "tiếp cận để Mệnh Tế" thành viên nhóm thấp máu ở xa hơn
-        # KHOANGCACHSUDUNGMENHTE ô): chiêu đó đằng nào cũng bị chặn ở đây, chạy lại gần vô ích. Trước đây lọt => Kng (359) kéo cấp ở Tân
-        # Thủ Thôn cứ chạy về phía acc gà (log ghi "Tiếp cận để tấn công gacon2191"), giành với bước chạy ra cổng Ba Khâu (2026-11-15 19:03)
-        # Riêng chiêu hồi máu (KYNANGHOIMAUTHANHANTOANs: Cam Lộ Trị, Khiết Vân Quyết, Sơ Trị, Tiên Khí) vẫn dùng khi đồng đội trong tầm
-        # (người dùng 2026-11-25); bước tiếp cận gắn với chúng vẫn chặn để không chạy quanh thành
-        if ((vitrikynang is not None and (loaikynang.startswith("sudungkynang") or loaikynang.startswith("dichuyen"))
-             and not (vitrikynang in KYNANGHOIMAUTHANHANTOANs and loaikynang.startswith("sudungkynang")))
-                or loaikynang == "dichuyentiepcanbuff") \
-                and self.moitruong.get_idbandohientai() in BANDOKHONGTANCONGs and not self.get_is_duocdanhthanhantoan():
+        # Kỹ năng (buff, hồi máu...) ở đâu cũng dùng được, kể cả trong thành (người dùng 2026-11-30; trước đây chặn mọi kỹ năng trên cả bản
+        # đồ Tân Thủ Thôn / Chu Quốc). Chiêu đánh trong thành tự không có mục tiêu (MoiTruong.get_is_cothetancong). Chỉ chặn bước CHẠY lại
+        # gần để buff / gắn với kỹ năng khi mình đang trong thành: trước đây lọt => Kng (359) kéo cấp ở Tân Thủ Thôn cứ chạy về phía acc gà
+        # ("Tiếp cận để tấn công gacon2191"), giành với bước chạy ra cổng Ba Khâu (2026-11-15 19:03)
+        if ((vitrikynang is not None and loaikynang.startswith("dichuyen")) or loaikynang == "dichuyentiepcanbuff") \
+                and self.moitruong.get_is_trongthanhquocgia():
+            return False, False
+        # Ngân / Kim Châm, Cường Thể Thuật, Tiểu Chu Thiên, Hộ Thể Kim Cang: không buff khi mình trong thành (người dùng 2026-11-30)
+        if vitrikynang in KYNANGKHONGBUFFTRONGTHANHs and self.moitruong.get_is_trongnoithanh():
             return False, False
 
         # Đang lùi giữ khoảng cách (vài bước): không ra chiêu đánh / tiếp cận, ra chiêu sẽ ngắt bước lùi
@@ -1263,6 +1277,10 @@ class TacTuKyNang:
                     idnhanbuff = self._get_idchuthebuff(diachimuctieu)
                     if idnhanbuff:
                         self._buffdongdoigannhat = (thoidiemhientai, idnhanbuff, vitrikynang)
+                    # Đang theo sau: buff người khác xong thì nán lại chỗ đó vài giây, không quay về trưởng nhóm ngay (action_tudongtheosau)
+                    if not (self.moitruong.get_is_nguoichoi(diachimuctieu)
+                            and self.moitruong.get_idnguoichoi(diachimuctieu) == self.moitruong.get_idnguoichoi()):
+                        self._thoidiemhetnanlaibufftheosau = thoidiemhientai + random.uniform(*THOIGIANNANLAISAUBUFFDONGDOI)
             elif loaikynang == "sudungkynangphudau":
                 # Trận pháp Vân Mộng Cốc: game không cho 2 trận chung 1 tâm => tâm đã có trận thì đổi ô (trong tầm xa)
                 self.moitruong.action_sudungkynangvitriphudau(vitrikynang, None, diachimuctieu, khoangcachphudau = khoangcachyeucau,
@@ -1579,8 +1597,10 @@ class TacTuKyNang:
             (VITRIKYNANG_PHONGMAQUYET, is_muctieulanguoichoi and idloaivukhimuctieu in (IDLOAIVUKHI_DAO, IDLOAIVUKHI_KIEM)),
             (VITRIKYNANG_KHONGTHUNHAPBACHNHAN, is_muctieulanguoichoi and idloaivukhimuctieu not in (IDLOAIVUKHI_DAO, IDLOAIVUKHI_KIEM, IDLOAIVUKHI_TAYKHONG)),
             (VITRIKYNANG_METUNGQUYEN, is_muctieulanguoichoi),
-        ) if diachimuctieu and dk and self._is_kynangdungduoc(vt)]
-        is_chuamodau = bool(chieucodelaymodaus) and self.moitruong.get_iddoituong(diachimuctieu) != self._idmuctieudamodau
+        ) if diachimuctieu and dk and self._is_kynangdungduoc(vt) and not self.get_is_tancongtoigian()]
+        # Tấn công tối giản: "kill" luôn đi trước nên không có khái niệm chiêu mở đầu (chiêu ngoại lệ ở Chiến trường —
+        # Thốn Kình / Lạc Kích, xem _is_chieudaohoatancongtoigian — không phải chờ chiêu có delay khác)
+        is_chuamodau =bool(chieucodelaymodaus) and self.moitruong.get_iddoituong(diachimuctieu) != self._idmuctieudamodau
         # Xả chiêu khi đánh quái không bật PK (màu hoà bình): Đào Hoa Lạc Ảnh khả dụng là dùng, không xét trận Lạc Ảnh khác / giữ chỗ
         # giữa các bot. Phong Ma / Không Thủ / Mê Tung từng xả lên quái "cho đỡ buồn mắt" (2026-11-10); BỎ 2026-11-18 theo người dùng
         # (đã ẩn hiệu ứng client): giờ 3 chiêu này chỉ dùng lên người chơi
@@ -1624,9 +1644,9 @@ class TacTuKyNang:
                 (VITRIKYNANG_KHONGTHUNHAPBACHNHAN, (HIEUUNGKYNANG_KHONGTHUNHAPBACHNHAN, HIEUUNGKYNANG_CHOANG), is_muctieulanguoichoi and idloaivukhimuctieu not in (IDLOAIVUKHI_DAO, IDLOAIVUKHI_KIEM, IDLOAIVUKHI_TAYKHONG)),
                 (VITRIKYNANG_METUNGQUYEN, (HIEUUNGKYNANG_ROILOAN, HIEUUNGKYNANG_CHOANG), is_muctieulanguoichoi),
             )
-            # Chỉ dùng Tự động tấn công thì không có chiêu nào để chờ
-            chieuchos = [] if self._is_chidungtudongtancong else                 [vt for vt, hieuungs, dk in chieumodaus if dk and self._is_kynangdungduoc(vt) and not is_muctieucohieuung(*hieuungs)]
-            if is_chuamodau and not self._is_chidungtudongtancong:
+            # Tấn công tối giản thì không có chiêu nào để chờ
+            chieuchos = [] if self.get_is_tancongtoigian() else                 [vt for vt, hieuungs, dk in chieumodaus if dk and self._is_kynangdungduoc(vt) and not is_muctieucohieuung(*hieuungs)]
+            if is_chuamodau and not self.get_is_tancongtoigian():
                 # Chưa có chiêu có delay nào trúng mục tiêu: chưa kill (kẹt quá THOIGIANCHOMODAUKILLTOIDA giây cạnh mục tiêu thì kill luôn)
                 chieuchos = sorted(set(chieuchos) | set(chieucodelaymodaus))
             self._guikilldaohoa(diachimuctieu, khoangcach, chieuchos, is_cancanchien)
@@ -1667,8 +1687,8 @@ class TacTuKyNang:
             # PHONG YÊU KÍNH: Đại Hải dòng riêng TRÊN CÙNG (người dùng 28/11): có mục tiêu + đông quái quanh mình (>= _soluongnhieumuctieu con
             # trong BANKINHDAIHAI ô) là dùng ngay, không xét chiêu mở đầu / chiêu delay 0 vừa dùng / kề mục tiêu / giữ nguyên khí
             (VITRIKYNANG_DAIHAIVOLUONG, "sudungkynangkhongmuctieu", lambda: is_dongquai and diachimuctieu, 0, None, False, False),
-            # Trấn Cổ Thần Uy / Kim Chung Tráo: buff duy trì, không cần có mục tiêu (người dùng dặn 2026-11-06); ở Tân Thủ Thôn / Chu Quốc
-            # đã bị chặn chung trong action_xulyuutiensudungkynang (BANDOKHONGTANCONGs)
+            # Trấn Cổ Thần Uy / Kim Chung Tráo: buff duy trì, không cần có mục tiêu (người dùng dặn 2026-11-06); không dùng trong thành
+            # (KYNANGKHONGBUFFTRONGTHANHs, người dùng 2026-12-01; 2026-11-30 từng cho dùng cả trong thành)
             # 23/11: chỉ ở đầu danh sách khi không có mục tiêu (làm mới sớm) hoặc đã mất buff quá lâu; kề mục tiêu thì ở cuối danh sách
             (VITRIKYNANG_TRANCOTHANUY, "sudungkynangkhongmuctieu", lambda: not is_nhuongbuff and (is_lammoisomtranco or is_trancoquahan), 0, None, False, False),
             # Không tự bật tâm pháp (Dã Tính / Kim Cương): người chơi tự chọn (bỏ tự bật Dã Tính 2026-10-28).
@@ -1745,6 +1765,32 @@ class TacTuKyNang:
 
             if is_break:
                 return
+
+    def _is_duocphepkhitancongtoigian(self, vitrikynang, loaikynang, diachimuctieu):
+        # Tấn công tối giản: mục này trong danh sách ưu tiên có được gửi không (xem PHAITANCONGTOIGIANs). Phái ngoài bảng không tới
+        # đây (_tudongsudungkynang đã bỏ cả lượt)
+        kynangchopheps = KYNANGTANCONGTOIGIANs.get(self.moitruong.get_tenmonphai())
+        if kynangchopheps is not None:
+            # Mao Sơn / Vân Mộng Cốc: chiêu (kể cả bước tiếp cận gắn chiêu, vd tới gần đồng đội để Mệnh Tế) chỉ khi nằm trong bảng
+            if vitrikynang is not None:
+                return vitrikynang in kynangchopheps
+            return loaikynang in LOAIDICHUYENTANCONGTOIGIANs
+        # Đào Hoa Nguyên: bỏ mọi kỹ năng thật, giữ "kill" và các bước di chuyển / tiếp cận
+        if vitrikynang is not None and loaikynang.startswith("sudungkynang"):
+            return self._is_chieudaohoatancongtoigian(vitrikynang, diachimuctieu)
+        return True
+
+    def _is_chieudaohoatancongtoigian(self, vitrikynang, diachimuctieu):
+        # Ngoại lệ của Tấn công tối giản (người dùng 2026-12-01): Đào Hoa Nguyên trong Chiến trường (BANDO_CHIENTRUONG) vẫn
+        # dùng Thốn Kình khi mục tiêu chưa dính Trọng Thương và Lạc Kích khi mục tiêu chưa dính Lạc Kích (giảm kháng cho đánh thường).
+        # Đã đủ hiệu ứng thì thôi => Lạc Kích lót lặp lại / mọi chiêu khác vẫn bị bỏ như cũ
+        if not diachimuctieu or self.moitruong.get_idbandohientai() != BANDO_CHIENTRUONG \
+                or self.moitruong.get_tenmonphai() != "daohoanguyen":
+            return False
+        hieuung = {VITRIKYNANG_THONKINH: HIEUUNGKYNANG_TRONGTHUONG, VITRIKYNANG_LACKICH: HIEUUNGKYNANG_LACKICH}.get(vitrikynang)
+        if hieuung is None:
+            return False
+        return not self.moitruong.get_is_cohieuungs((hieuung, ), macdinh = True, is_hieuungcoloi = 0, diachicosothongtinnhanvat = diachimuctieu)
 
     def _thugiuchokynangphai(self, khoaphai, vitrikynang, loaikynang, target):
         # Giữ chỗ chiêu lên mục tiêu giữa các bot cùng máy theo HIEUUNGGIUCHOKYNANG_MAP. Trả về (chỗ đã giữ hoặc None, có được gửi không):
@@ -1902,17 +1948,28 @@ class TacTuKyNang:
         # chéo; Phản Tỏa 12:26:44 có ra (cần ô đánh thường thật) nhưng không biết sau đó máy chủ còn đánh không.
         # Ghi: "kill" đang bật đúng mục tiêu, kề theo ô bước (+0x18), đứng yên >= 1s, quá 2s không có ô đánh thường thật lên mục tiêu
         # => ô bước / toạ độ vẽ của cả hai, lệch x/y, lúc kill / chiêu / đánh thường gần nhất. Giãn 2s
-        if not IS_LOGCAULENH or not diachimuctieu or not is_cancanchien:
+        if not diachimuctieu or not is_cancanchien:
             return
         if not self._is_battudongtancongvatly or self._diachimuctieutancongvatly != diachimuctieu:
             return
         mt = self.moitruong
         thoidiemhientai = time.time()
-        if thoidiemhientai - self._thoidiemlogkillkhongdanh < 2.:
-            return
         if mt.get_idtuthenhanvat() != TUTHENHANVAT_DUNGIM or thoidiemhientai - mt.get_thoidiemtuthenhanvatdungimgannhat() < 1.:
             return
         if mt.get_is_vuadanhthuong(diachimuctieu, 2.):
+            return
+        # Lệch toạ độ client - máy chủ (log 342 ngày 30/11 PYK boss Ngô Quốc Kinh Quỷ: client kề 1 ô, kẹt 07:34:34 -> 07:45 không một đòn
+        # đánh thường, bot spam pf 2112 + kill mỗi 0.1s nên nhân vật giật; hai bảo thú đứng xa mình = máy chủ đặt mình chỗ khác). Không
+        # điều kiện làm mới nào bắt được (tầm xa trượt / cách 1 sải chỉ xét 3-5 ô) => kẹt quá THOIGIANKILLKHONGDANHLAMMOI giây thì làm mới
+        if thoidiemhientai - mt.get_thoidiemtuthenhanvatdungimgannhat() >= THOIGIANKILLKHONGDANHLAMMOI \
+                and not mt.get_is_vuadanhthuong(diachimuctieu, THOIGIANKILLKHONGDANHLAMMOI) \
+                and thoidiemhientai - self._thoidiemlammoitoado >= THOIGIANGIANCACHLAMMOITOADO \
+                and self.action_lammoitrangthai(is_batbuoc = True):
+            self._thoidiemlammoitoado = thoidiemhientai
+            self._toadotruoclammoi = mt.get_toado()
+            mt._inlog(f"[LÀM MỚI TOẠ ĐỘ] kill bật, kề mục tiêu, đứng yên"
+                      f" {thoidiemhientai - mt.get_thoidiemtuthenhanvatdungimgannhat():.1f}s mà không đánh thường => làm mới")
+        if not IS_LOGCAULENH or thoidiemhientai - self._thoidiemlogkillkhongdanh < 2.:
             return
         self._thoidiemlogkillkhongdanh = thoidiemhientai
         try:
@@ -2504,6 +2561,9 @@ class TacTuKyNang:
         is_xoayvongchieu = self.moitruong.get_is_batxoayvongchieu() and not is_muctieulanguoichoi
 
         danhsachuutien = [
+            # Lưu Huyết Thuật ưu tiên đầu tiên (người dùng 2026-11-29): bảo thú triệu hồi chết thì Mao Sơn gần như hết sức đánh,
+            # mà chiêu chỉ cần dùng 8 giây / lần (GIANCACHLUUHUYETTHUAT) nên không chiếm lượt của chiêu khác bao nhiêu
+            (VITRIKYNANG_LUUHUYETTHUAT, "sudungkynangkhongmuctieu", lambda: time.time() - self._thoidiemsudungluuhuyetthuatgannhat > GIANCACHLUUHUYETTHUAT and self._is_baothukynangtrieuhoihetsinhluc, 0, None, True, True),
             (VITRIKYNANG_THUCCOT, "sudungkynangmuctieu", lambda: diachithuccot, self._khoangcachsudungkynangtamxa, diachithuccot, True, True),
             # Bảo thú triệu hồi sắp chết (dưới PHANTRAMSINHLUCTETHANTUONG% sinh lực) thì Tế Thần Tướng (120 pháp lực, hồi 180s): hy sinh nó để gọi Thần Tướng
             # Tế Thần Tướng chỉ có từ cấp CAPDOTOITHIEUTETHANTUONG: cấp thấp chưa học mà game vẫn báo ô kỹ năng sẵn sàng nên bị spam liên tục
@@ -2523,7 +2583,6 @@ class TacTuKyNang:
             # Quỷ Tốt cũng chỉ cần Bùa Giấy
             (VITRIKYNANG_TRIEUHOIQUYTOT, "sudungkynangkhongmuctieu", lambda: self._baothutrieuhoimaoson == QUYTOT and not is_cobaothukynangtrieuhoi and self.moitruong.action_timkiemvatphamhanhtrang(BUAGIAY), 0, None, True, True),
             (VITRIKYNANG_HUYETMACHU, "sudungkynangkhongmuctieu", lambda: phantramsinhlucconlai > 25 and phantramnoilucconlai <= 50, 0, None, True, False),
-            (VITRIKYNANG_LUUHUYETTHUAT, "sudungkynangkhongmuctieu", lambda: time.time() - self._thoidiemsudungluuhuyetthuatgannhat > GIANCACHLUUHUYETTHUAT and self._is_baothukynangtrieuhoihetsinhluc, 0, None, True, True),
 
             (VITRIKYNANG_THANTUEPHAPCHU, "sudungkynangkhongmuctieu", lambda: not self.moitruong.get_is_cohieuungs((HIEUUNGKYNANG_THANTUEPHAPCHU,), macdinh = True, is_hieuungcoloi = 1), 0, None, True, False),
 
@@ -2532,7 +2591,7 @@ class TacTuKyNang:
             (VITRIKYNANG_THUCTAM, "sudungkynangmuctieu", lambda: diachithuctam, self._khoangcachsudungkynangtamxa, diachithuctam, True, True),
 
             # Di Tinh Đại Pháp hồi nội lực bảo thú triệu hồi: nghỉ GIANCACHHOIBAOTHUTRIEUHOI giây cho nội lực bảo thú kịp cập nhật, còn lại theo hồi chiêu game.
-            # Lưu Huyết Thuật hồi máu dần trong 8 giây: chỉ dùng lại sau GIANCACHLUUHUYETTHUAT giây (lần trước đã hồi xong), không phí pháp lực
+            # (Lưu Huyết Thuật đã đưa lên đầu danh sách)
             (VITRIKYNANG_DITINHDAIPHAP, "sudungkynangkhongmuctieu", lambda: time.time() - self._thoidiemsudungditinhdaiphapgannhat > GIANCACHHOIBAOTHUTRIEUHOI and self._is_baothukynangtrieuhoihetnoiluc, 0, None, True, True),
 
             (VITRIKYNANG_LOIDONGCUUTHIEN, "sudungkynangkhongmuctieu", lambda: diachimuctieu and self._somuctieuganbanthan3 >= SOLUONGQUAITOITHIEULOIDONGCUUTHIEN and khoangcach <= KHOANGCACHHIEUQUAKYNANGLOIDONGCUUTHIEN, KHOANGCACHHIEUQUAKYNANGLOIDONGCUUTHIEN, None, True, True),
@@ -2541,7 +2600,8 @@ class TacTuKyNang:
             # Lôi Động Cửu Thiên đánh quanh bản thân 3 ô: có cụm quái quanh mục tiêu (đánh quái, không PK)
             # thì chạy vào sát mục tiêu (giữa cụm) để lượt sau ra chiêu trúng cả cụm
             (VITRIKYNANG_LOIDONGCUUTHIEN, "dichuyentiepcandenkhoangcach", lambda: diachimuctieu and not is_muctieulanguoichoi and self._somuctieugan3 >= SOLUONGQUAITOITHIEULOIDONGCUUTHIEN and khoangcach > KHOANGCACHTIEPCANLOIDONGCUUTHIEN, KHOANGCACHTIEPCANLOIDONGCUUTHIEN, None, False, False),
-            (VITRIKYNANG_PHUCMAQUYET, "sudungkynangmuctieu", lambda: not is_xoayvongchieu and diachimuctieu and khoangcach <= self._khoangcachsudungkynangtamxa, self._khoangcachsudungkynangtamxa, None, True, True),
+            # Trong Chiến trường (BANDO_CHIENTRUONG) không dùng Phục Ma Quyết (người dùng 2026-12-01)
+            (VITRIKYNANG_PHUCMAQUYET, "sudungkynangmuctieu", lambda: not is_xoayvongchieu and idbandohientai != BANDO_CHIENTRUONG and diachimuctieu and khoangcach <= self._khoangcachsudungkynangtamxa, self._khoangcachsudungkynangtamxa, None, True, True),
 
             (None, "dichuyentiepcantamxa", lambda: diachimuctieu and khoangcach > self._khoangcachsudungkynangtamxa, self._khoangcachsudungkynangtamxa, None, False, False),
         ]
@@ -2674,6 +2734,7 @@ class TacTuKyNang:
         khoangcachdanhthuong = self._khoangcachsudungkynangtamxa if self.moitruong.get_idloaivukhi() == IDLOAIVUKHI_AMKHI else KHOANGCACHSUDUNGKYNANGCANCHIEN
         is_contranky = self.moitruong.action_timkiemvatphamhanhtrang(TRANKY)
         is_dangbatpk = self.moitruong.get_idmaupk() != MAUPK_HOABINH
+        is_trongchientruong = self.moitruong.get_idbandohientai() == BANDO_CHIENTRUONG
 
         idloaivukhimuctieu = self.moitruong.get_idloaivukhi(diachimuctieu)
         is_muctieugiukhoangcach = (is_muctieulanguoichoi and idloaivukhimuctieu not in (IDLOAIVUKHI_KIEM, IDLOAIVUKHI_AMKHI))
@@ -2708,7 +2769,8 @@ class TacTuKyNang:
             # (MoiTruong._chontamtranvanmongcoc chọn tâm, cột khoảng cách không dùng)
             (VITRIKYNANG_KYMONTRAN, "sudungkynangphudau", lambda: diachimuctieu and is_contranky and phantramnoiluc > 25 and khoangcachmuctieutancong <= self._khoangcachsudungkynangtamxa, khoangcachmuctieutancong, None, True),
             (VITRIKYNANG_DONGIAPTRAN, "sudungkynangphudau", lambda: diachimuctieu and is_contranky and phantramnoiluc > 25 and khoangcachmuctieutancong <= self._khoangcachsudungkynangtamxa, khoangcachmuctieutancong, None, True),
-            (VITRIKYNANG_LIETPHONGQUYET, "sudungkynangmuctieu", lambda: not is_xoayvongchieu and not is_dangbatpk and diachimuctieu and khoangcachmuctieutancong <= self._khoangcachsudungkynangtamxa, self._khoangcachsudungkynangtamxa, None, True),
+            # Trong Chiến trường (BANDO_CHIENTRUONG) không dùng Liệt Phong Quyết (người dùng 2026-12-01)
+            (VITRIKYNANG_LIETPHONGQUYET, "sudungkynangmuctieu", lambda: not is_xoayvongchieu and not is_dangbatpk and not is_trongchientruong and diachimuctieu and khoangcachmuctieutancong <= self._khoangcachsudungkynangtamxa, self._khoangcachsudungkynangtamxa, None, True),
             (VITRIKYNANG_PHONGVUKINHTHIEN, "sudungkynangmuctieu", lambda: is_xoayvongchieu and not is_dangbatpk and diachimuctieu and khoangcachmuctieutancong <= self._khoangcachsudungkynangtamxa
                 and time.time() - self._thoidiemphongvukinhthien_map.get(idmuctieu, 0.) >= THOIGIANPHONGVUKINHTHIEN, self._khoangcachsudungkynangtamxa, None, True),
             (None, "tancongvatly", lambda: is_chuahocchieudanh and diachimuctieu and khoangcachmuctieutancong <= khoangcachdanhthuong
@@ -2845,11 +2907,10 @@ class TacTuKyNang:
         self._chontamxa(time.time())
         tenmonphai = self.moitruong.get_tenmonphai()
 
-        # Chỉ dùng Tự động tấn công: phái có cách gửi "kill" riêng không phụ thuộc chiêu (Đường Môn vòng vật cản, Đào Hoa, Cấm Vệ Quân) vẫn
-        # chạy danh sách phái (kỹ năng bị bỏ ở action_xulyuutiensudungkynang); phái khác (kill chỉ khi chưa học chiêu / hết nội lực, hoặc
-        # không có kill) thì đánh như chưa môn phái: kill + tiếp cận theo vũ khí
-        if self._is_chidungtudongtancong and tenmonphai not in PHAICOTANCONGVATLYRIENG:
-            tenmonphai = None
+        # Tấn công tối giản: phái trong PHAITANCONGTOIGIANs vẫn chạy danh sách phái (mục không được phép bị bỏ ở
+        # action_xulyuutiensudungkynang / _is_duocphepkhitancongtoigian); phái khác không tấn công gì (người dùng 2026-12-01)
+        if self.get_is_tancongtoigian() and tenmonphai not in PHAITANCONGTOIGIANs:
+            return
 
         if tenmonphai is None:
             self.action_sudungkynangvomonphai()
@@ -3135,8 +3196,8 @@ class TacTuKyNang:
             self._thoidiembuffnoikhanggannhat_map = donbangthoidiem(self._thoidiembuffnoikhanggannhat_map, 120.)
         self._is_tieuchuthiensansang = is_tieuchuthiensansang
 
-        # Chỉ dùng Tự động tấn công: Khai Thiên Tịch Địa / Lưu Tinh Truy Mạng gửi thẳng (không qua action_xulyuutiensudungkynang) nên bỏ ở đây
-        if diachimuctieu and not self._is_chidungtudongtancong and self.moitruong.get_is_cothetancong(diachimuctieu):
+        # Tấn công tối giản: Khai Thiên Tịch Địa / Lưu Tinh Truy Mạng gửi thẳng (không qua action_xulyuutiensudungkynang) nên bỏ ở đây
+        if diachimuctieu and not self.get_is_tancongtoigian() and self.moitruong.get_is_cothetancong(diachimuctieu):
             is_bimatamthuat = self.moitruong.get_is_cohieuungs((HIEUUNGKYNANG_MATAMTHUAT,), macdinh = False, is_hieuungcoloi = 1, diachicosothongtinnhanvat = diachimuctieu)
             # Người dùng 2026-11-04: Khai Thiên Tịch Địa dùng được là ưu tiên số 1 (chọn toạ độ, trúng cả hình chữ nhật chỗ đứng - điểm
             # rơi, góc xấu thì đi lấy góc rộng hơn), rồi Lưu Tinh Truy Mạng (chọn mục tiêu, lướt tới nó), rồi mới tới các chiêu khác

@@ -1,5 +1,5 @@
 # Đội phó bản (bảng "Phó bản chung" ở tab Tổ đội, cấu hình _internal/doiphoban.json qua tienich_xq.laydoiphobans): các nhân vật cố
-# định đi chung các việc theo nhóm (VIECDOI_MAP: Sư Gia, Tập Kích, Lăng Ly Sơn, Thành Kiều, Phong Yêu Kính). Thành viên đầu là trưởng
+# định đi chung các việc theo nhóm (VIECDOI_MAP: Sư Gia, Tập Kích, Lăng Ly Sơn, Thành Kiều, Phong Yêu Kính, Chiến trường). Thành viên đầu là trưởng
 # đội; bấm Chạy ở cửa sổ trưởng đội (máy đang mở giao diện), thành viên ở máy nào cũng được (đọc qua shared_data / LAN). Trưởng đội:
 #   cho     : việc kế = việc tích đầu tiên (theo thứ tự) chưa có kết quả hôm nay; chờ mọi thành viên online (thiếu ai cả đội chờ, không
 #             bao giờ đi thiếu người) và báo sẵn sàng. Thành viên (cả trưởng đội) đang làm Sư môn / Danh Vọng thì làm xong lượt đang dở rồi
@@ -26,6 +26,8 @@ THOIGIANGIUDOIKHIMAT = 60.
 THOIGIANBAOXONGDOI = 10.
 # Bật việc rồi chừng này giây chưa thấy chạy thì coi là không bắt đầu được
 THOIGIANCHOBATDAUVIECDOI = 5.
+# Thành viên vừa đồng ý lời mời trưởng đội: chừng này giây không xét rời nhóm (số liệu trưởng nhóm trong bộ nhớ cập nhật trễ)
+GIUNHOMSAUDONGY = 5.
 # Trưởng đội / thành viên rời nhóm, mời lại người rớt nhóm: mỗi lần cách nhau ít nhất chừng này giây
 GIANCACHROINHOMDOI = 2.
 GIANCACHMOILAIDOI = 5.
@@ -162,7 +164,7 @@ class TacTuDoiPhoBan:
             doi = laydoiphoban(s["ma"]) or {}
             return {"ma": s["ma"], "ten": doi.get("ten", ""), "idtruong": self.moitruong.get_idnguoichoi(),
                     "thanhviens": list(doi.get("thanhviens") or ()), "giaidoan": s["giaidoan"], "viec": s["viec"], "lucviec": s["lucviec"],
-                    "phai": doi.get("phai", ""), "dangmoi": s["dangmoi"], "trangthai": s["trangthai"]}
+                    "phai": doi.get("phai", ""), "chientruong": doi.get("chientruong"), "dangmoi": s["dangmoi"], "trangthai": s["trangthai"]}
         x = self._doiphobanxong
         if x and time.time() - x["luc"] < THOIGIANBAOXONGDOI:
             return {"ma": x["ma"], "idtruong": self.moitruong.get_idnguoichoi(), "thanhviens": x["thanhviens"], "giaidoan": "xong",
@@ -403,6 +405,17 @@ class TacTuDoiPhoBan:
         thanhviens = doi["thanhviens"][1:]
         is_trongnhom = moitruong.get_is_dangnamtrongnhom()
         trongnhoms = set(moitruong.get_danhsachidnguoichoithanhviennhoms() or ()) if is_trongnhom else set()
+        if s["viec"] == "chientruong":
+            # Chiến trường: trong trận và ngoài trận không lập nhóm được với nhau (game: "2 phe đối địch không thể lập nhóm"). Bot mở lại
+            # giữa trận (364 2026-12-01 12:06: trưởng đội trong trận, 4 thành viên ngoài) thì mời mãi không được, việc không bao giờ bật,
+            # cả đội đứng. Có ai trong đội đang ở trong trận thì bật việc luôn; ra trận thì đội tự mời lại (_buoclamviec)
+            botkhacs = self._laybotkhacs()
+            trongtrans = [i for i in doi["thanhviens"]
+                          if (moitruong.get_idbandohientai() if i == idtoi else (botkhacs.get(i) or {}).get("tenbando")) == BANDO_CHIENTRUONG]
+            if trongtrans:
+                self._logdoi(f"Chiến trường: {', '.join(self._tenidnguoichoi(i) for i in trongtrans)} đang trong trận, bật việc luôn không lập nhóm")
+                self._batdauviecdoi(s, doi)
+                return
         if is_trongnhom and self._is_trongphobandoi():
             # Đang trong phó bản (bot mở lại / đổi trưởng đội giữa chừng): không bao giờ rời nhóm (rời là bị đưa ra ngoài). Nhóm toàn người
             # trong đội thì bật việc luôn (chưa làm trưởng nhóm thì việc tự đi theo, ra phó bản được nhường lại), có người ngoài thì chờ ra
@@ -477,6 +490,8 @@ class TacTuDoiPhoBan:
             self.batdau_sugia()
         elif viec == "tapkich":
             self.batdau_tapkich(phai or None)
+        elif viec == "chientruong":
+            self.batdau_chientruong()
         else:
             self.batdau_langlyson(viec)
 
@@ -493,7 +508,8 @@ class TacTuDoiPhoBan:
             if time.time() - s["luclam"] > THOIGIANCHOBATDAUVIECDOI:
                 self._ghiketthucviec(viec, "❌ Không bắt đầu được (thiếu thiết lập? xem log)")
             return
-        s["trangthai"] = {"sugia": self.get_trangthaisugia, "tapkich": self.get_trangthaitapkich}.get(viec, self.get_trangthailanglyson)()
+        s["trangthai"] = {"sugia": self.get_trangthaisugia, "tapkich": self.get_trangthaitapkich,
+                          "chientruong": self.get_trangthaichientruong}.get(viec, self.get_trangthailanglyson)()
         if viec == "phongyeukinh" or self.get_is_tamtattodoilanglyson() or self._is_trongphobandoi():
             return
         if moitruong.get_is_dangnamtrongnhom() and not moitruong.get_is_truongnhom():
@@ -620,6 +636,20 @@ class TacTuDoiPhoBan:
                 if is_moitoi:
                     self._logmoidoi(tv, "giunhom", lambda: f"{tentruong()} đang mời mình nhưng mình đang giữ nhóm khác (phó bản dở): chưa rời nhóm")
                 return
+            # Vừa đồng ý lời mời của trưởng đội: ID trưởng nhóm trong bộ nhớ cập nhật trễ, đọc ra người khác / cũ thì tưởng đang ở nhóm lạ
+            # rồi rời luôn (342/347/359 2026-12-01 11:56: đồng ý xong 1.5s đã "team x", trưởng đội vào chiến trường một mình). Chờ
+            # GIUNHOMSAUDONGY giây cho số liệu nhóm ổn định rồi mới xét rời
+            if time.time() - tv.get("lucdongy", 0.) < GIUNHOMSAUDONGY:
+                return
+            # Đội đang làm Chiến trường, mình còn ở NGOÀI trận: KHÔNG rời nhóm. Ai vào chiến trường thì người đó mất nhóm (người dùng
+            # 2026-12-01), nhóm còn lại ở ngoài là nhóm đã đăng ký => thành viên thấy trưởng nhóm không phải trưởng đội (trưởng đội đã vào)
+            # mà "team x" thì mất suất đăng ký theo nhóm, cả 4 đứng ngoài (342/347/354/359 12:14:11, 0.4s sau khi Gạ vào; 11:56 cũng vậy).
+            # Trong trận thì rời nhóm lạ như thường để vào nhóm trưởng đội lập lại bên trong (nhóm lập trong trận ra ngoài vẫn giữ)
+            if tv.get("viecdoi") == "chientruong" and tv.get("giaidoan") == "lam" and moitruong.get_idbandohientai() != BANDO_CHIENTRUONG:
+                self._logmoidoi(tv, "giuchientruong", lambda: f"Đội đang đi Chiến trường, mình ở ngoài trận: giữ nhóm đã đăng ký (trưởng nhóm game là "
+                                                             f"{self._tenidnguoichoi(moitruong.get_idnguoichoitruongnhom())}, trưởng đội "
+                                                             f"{tentruong()} đã vào trận thì mất nhóm)")
+                return
             if time.time() - tv["lucroinhom"] > 1.5:
                 tv["lucroinhom"] = time.time()
                 self._logdoi(f"Rời nhóm hiện tại để vào nhóm trưởng đội {tentruong()}")
@@ -627,6 +657,7 @@ class TacTuDoiPhoBan:
             return
         if moitruong.get_is_coloimoinhom(tv["idtruong"]):
             if moitruong.action_kiemtravadongyloimoinhom([tv["idtruong"]]):
+                tv["lucdongy"] = time.time()
                 self._logmoidoi(tv, "dongy", lambda: f"Đồng ý lời mời nhóm của trưởng đội {tentruong()}"
                                              + ("" if is_moitoi else " (share trưởng đội chưa báo đang mời mình)"))
         elif is_moitoi:
@@ -645,8 +676,7 @@ class TacTuDoiPhoBan:
         if tv["theosaucu"] is None:
             tv["theosaucu"] = (self._is_tudongtheosau, self._idmuctieutheosau, self._tenmuctieutheosau)
         if d["viec"] in ("phongyeukinh", "tapkich"):
-            # Tập Kích: trong phó bản đánh theo cấu hình Theo sau hiện tại; ngoài phó bản _xulytapkich tự ép Theo sau trưởng đội lúc đi
-            # tìm Võ Lâm Bại Hoại rồi trả lại khi vào phó bản (trước ép ở đây nên vào phó bản vẫn bám trưởng đội).
+            # Tập Kích: theo ô Theo sau hiện tại của thành viên cả trong lẫn ngoài phó bản (bỏ ép Theo sau lúc đi tìm NPC 2026-11-30).
             # Phong Yêu Kính: thành viên tự nói chuyện Tả Khâu Minh vào, tắt Theo sau thì tự dò lệch điểm với trưởng đội (_buoctrongphongyeu).
             # Không ép bật Theo sau: giữ đúng ô Theo sau đang đặt (không lấy Theo sau cũ đã lưu: mở lại bot thì nó bật lại dù đã tắt tay),
             # trừ khi Theo sau đang là do đội ép bật ở việc trước (Lăng Ly Sơn / Thành Kiều) thì trả về Theo sau cũ

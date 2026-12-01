@@ -224,6 +224,10 @@ GIANCACHCHIAVUNGPY = 3.
 THOIGIANNHOQUAIKETPY = 600.
 THOIGIANTOIQUAIKETPY = 60.
 KHOANGCACHTHAYQUAIKETPY = 10.
+# Quái cách con kẹt mình đang đi bắn <= ngần này ô: không lọc theo chia vùng dò. Trước 3 ô tính từ chỗ người cận chiến báo (toạ độ cũ):
+# log 359 30/11 07:47 con kẹt 0x247374 báo (85, 118) đi sang (88, 117) = 3.16 ô => bị lọc vùng, bỏ chọn, đứng trước 2 Kính Ma không đánh.
+# Giờ đo tới vị trí thật của con kẹt khi còn thấy (_dentoiquaiketpy cập nhật), 6 ô gồm cả quái đứng cùng cụm trên gờ (cận chiến cũng không tới)
+KHOANGCACHQUAIKETDANGBANPY = 6.
 THOIGIANBOQUAQUAIKETPY = 120.
 # Phó bản tự đi được: bandovao tầng đầu, bandonpc + npc nơi vào / nhận thưởng. luachonvao None: vào bằng lối đi NPC (LOIDINPC_MAP, lựa
 # chọn đầu); số: tự nói chuyện NPC chọn lựa chọn thứ luachonvao (đếm từ 0, bỏ CLOSE) rồi Xác nhận, vatphamvao là vật phẩm phải có trong hành trang (không bị trừ).
@@ -2336,6 +2340,11 @@ class TacTuLangLySon:
             return False
         if khoangcachtamdanh((x, y), self.moitruong.get_toado()) <= 2:
             return False
+        # Quái kẹt người cận chiến cùng nhóm báo mà mình đang đi bắn (_dentoiquaiketpy): thường nằm trong vùng người báo, lọc vùng là
+        # tới nơi đứng nhìn 60s rồi bỏ (log 364 Gạ 2026-11-29 01:17-01:20, vùng 11-14/14, quái (117, 86)/(117, 87)/(117, 89))
+        dangban = self._quaiketdangtoipy
+        if dangban and len(dangban) >= 5 and math.dist((x, y), dangban[3:5]) <= KHOANGCACHQUAIKETDANGBANPY:
+            return False
         diems = do["diems"]
         gannhat = min(range(len(diems)), key = lambda k: math.dist(diems[k], (x, y)))
         return not do["dau"] <= gannhat <= do["cuoi"]
@@ -2988,10 +2997,15 @@ class TacTuLangLySon:
         toado = moitruong.get_toado()
         iddoituong = min(ungs, key = lambda k: math.dist(ungs[k], toado))
         x, y = ungs[iddoituong]
+        # Mình đang thấy con kẹt: dùng vị trí thật (báo của người cận chiến là toạ độ cũ, lọc vùng get_is_quaingoaivungphongyeu đo tới đây)
+        diachiket = next((d for d in moitruong._get_diachidoituongxungquanhs() if moitruong.get_iddoituong(d) == iddoituong), 0)
+        if diachiket:
+            x, y = (round(v) for v in moitruong.get_toado(diachiket))
         dang = self._quaiketdangtoipy
         is_moi = not dang or dang[0] != iddoituong
         if is_moi:
-            dang = self._quaiketdangtoipy = [iddoituong, now, now]
+            dang = self._quaiketdangtoipy = [iddoituong, now, now, x, y]
+        dang[3:5] = [x, y]
         # Đang bận đánh con khác (tấn công thắng yêu cầu đi bắn): không tính vào THOIGIANTOIQUAIKETPY (dời mốc bắt đầu)
         idchon = moitruong.get_iddoituongmuctieudangchon()
         if idchon and idchon != iddoituong:

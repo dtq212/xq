@@ -1,12 +1,13 @@
 # Tự động đi phó bản Tập Kích Môn Phái (bật tay trên giao diện, chọn 1 trong 7 môn phái, chạy vòng này sang vòng khác tới khi bấm dừng).
 # Nhân vật bật là trưởng nhóm (đi một mình cũng được), các thành viên bật Theo sau. Mỗi vòng:
 #   vào     : tới bản đồ môn phái đã chọn, đi dò khắp bản đồ tìm NPC Võ Lâm Bại Hoại (vị trí không cố định; chỗ từng thấy đi trước),
-#             "look" -> "1. Bớt nói nhảm đi, ta oánh nè !" -> "1. Dùng 5 Ngân Bảo gia tăng 50% kinh nghiệm" (mọi thành viên cũng hiện menu
+#             "look" -> "1. Bớt nói nhảm đi, ta oánh nè !" -> "2. Tiến vào" (vào thường, không mua 50% kinh nghiệm) (mọi thành viên cũng hiện menu
 #             "Muốn vào không ?", bot thành viên tự chọn lựa chọn 1: _xulymenutapkich) -> hệ thống đưa vào phó bản
 #   trong   : bản đồ mượn ID 151 (Kênh Trịnh Quốc 1), nhận ra qua tên "Tập Kích Môn Ph". Có thể hỏi mua Võ Lâm Bại Hoại Lễ Bao (hộp Xác Nhận /
 #             Hủy Bỏ) -> bấm Xác Nhận. Đi dò khắp bản đồ đánh mọi quái (500 con + boss Thủ Lĩnh Võ Lâm Bại Hoại); giết boss xong 15s hệ
 #             thống tự đưa ra ngoài => vòng xong, vào vòng sau
-# Bật ở thành viên (đang trong nhóm, không phải trưởng nhóm) thì chỉ làm thành viên: tự chọn menu vào / mua Lễ Bao, Theo sau lo đi lại.
+# Bật ở thành viên (đang trong nhóm, không phải trưởng nhóm) thì chỉ làm thành viên: tự chọn menu vào / mua Lễ Bao. Không ép Theo sau
+# (bỏ 2026-11-30, để acc tắt Theo sau chia vùng đánh nhanh): ô Theo sau bật thì theo sau, tắt thì tự do
 # Mixin của TacTu (tactu_xq.py): chỉ chứa hàm, trạng thái (self._...) khởi tạo trong TacTu.__init__
 import math
 import time
@@ -20,7 +21,8 @@ TENNPCTAPKICH = "Võ Lâm Bại Hoại"
 # Boss cuối trong phó bản: thấy rồi thì thôi đi dò, đứng đánh; khuất tầm nhìn mà cách chỗ thấy lần cuối quá chừng này ô thì quay lại đó
 TENBOSSTAPKICH = "Thủ Lĩnh Võ Lâm Bại Hoại"
 KHOANGCACHVEBOSSTAPKICH = 6.
-# Menu thứ 2 (mọi thành viên đều hiện): "Muốn vào không ?" 1. Dùng 5 Ngân Bảo gia tăng 50% kinh nghiệm 2. Tiến vào; có bản ghi
+# Menu thứ 2 (mọi thành viên đều hiện, bot chọn lựa chọn cuối = vào thường): "Muốn vào không ?" 1. Dùng 5 Ngân Bảo gia tăng 50% kinh
+# nghiệm 2. Tiến vào; có bản ghi
 # "Hãy chọn cách tham gia" 1. Trả 5 Kim Bảo (Tăng thêm 50% điểm kinh nghiệm khi đánh quái) 2. Tự do đi vào
 LOINPCVAOTAPKICHs = ("muốn vào không", "chọn cách tham gia")
 # Menu "Hãy chọn cách tham gia" (Niết Bàn) chọn lựa chọn cuối "Tự do đi vào" (không tốn Kim Bảo, người dùng); menu khác chọn lựa chọn 1
@@ -45,9 +47,17 @@ THOIGIANCHOMENUTAPKICH = 3.
 # Ngân Bảo / hết lượt trong ngày?)
 THOIGIANCHOVAOTAPKICH = 30.
 SOLANTHUVAOTAPKICH = 3
-# Đi dò: tới cách điểm chừng này ô là tới, quá THOIGIANMOIDIEMTAPKICH giây chưa tới (kẹt) thì sang điểm kế
+# Đi dò: tới cách điểm chừng này ô là tới, quá THOIGIANMOIDIEMTAPKICH giây chưa tới (kẹt) thì sang điểm kế. Đồng hồ dừng khi đang có
+# mục tiêu (đánh dọc đường) như _dobandokhonglotrinh, nhưng 1 điểm không giữ quá THOIGIANTOIDAMOIDIEMTAPKICH giây. Trước đây đồng hồ chạy cả
+# lúc đánh: log 364 2026-11-30 vòng 8, điểm 2 -> 5 đều hết giờ đúng 25s (đánh dọc đường) => điểm (104, 100) trong túi cụt phía nam hay bị
+# bỏ, con quái góc (102, 111) sót lại tới cuối vòng (boss chưa ra)
 KHOANGCACHTOIDIEMTAPKICH = 3.
 THOIGIANMOIDIEMTAPKICH = 25.
+THOIGIANTOIDAMOIDIEMTAPKICH = 90.
+# Trong phó bản dò dày hơn (khối cạnh chừng này ô thay CANHKHOIDO 30): bản đồ nhỏ (~1.900 ô đi được), 30 ô chỉ ra 5 điểm, các góc quái
+# hay sót cuối vòng (102, 111), (55, 52), (110, 57) cách điểm gần nhất 11 / 19 / 11 ô; 16 ô ra 14 điểm, còn 9 / 5 / 6 ô
+# (đo trên _internal/luoi_151.json)
+CANHKHOIDOTAPKICH = 16
 # Thành viên / trưởng nhóm tự chọn menu vào, bấm Xác Nhận hộp mua Lễ Bao: mỗi lần cách nhau ít nhất chừng này giây
 GIANCACHCHONMENUTAPKICH = 2.
 # Lệnh hộp xác nhận bắt đầu bằng những chữ này không phải hộp mua Lễ Bao của Tập Kích: không tự bấm
@@ -64,6 +74,8 @@ TILEVUNGKINTAPKICH = 0.05
 THOIGIANKINTAPKICH = 5.
 GIANCACHXETKINTAPKICH = 3.
 GIANCACHPHUKINTAPKICH = 60.
+# Thành viên không Theo sau trên bản đồ môn phái: xa trưởng nhóm hơn chừng này ô thì lại gần (NPC đòi mọi thành viên đứng gần)
+KHOANGCACHTHANHVIENTAPKICH = 5.
 # Mỗi vòng quá chừng này giây chưa xong thì báo (vẫn chạy tiếp)
 THOIGIANVONGTAPKICHTOIDA = 40 * 60.
 
@@ -134,8 +146,6 @@ class TacTuTapKich:
         self._yeucautudo = None
         for thuoctinh, giatri in ((s or {}).get("tuychoncu") or {}).items():
             setattr(self, thuoctinh, giatri)
-        if s:
-            self._trathesautapkich(s, "dừng Tập Kích")
         if s and s["sovong"]:
             thongbao += f" (xong {s['sovong']} vòng)"
         self._logtk(thongbao)
@@ -149,25 +159,6 @@ class TacTuTapKich:
             s["dabao"].add(khoa)
             self._logtk(noidung)
             baosuco(self.moitruong, "langlyson", noidung, khoa = f"tapkich|{s['batdau']}|{khoa}", giancach = 0.)
-
-    def _trathesautapkich(self, s, lydo):
-        # Thành viên bị ép Theo sau trưởng nhóm lúc đi tìm Võ Lâm Bại Hoại: trả Theo sau cũ (vào phó bản / dừng). Ra phó bản vòng sau ép lại
-        if s.get("theosaucu") is not None:
-            self._is_tudongtheosau, self._idmuctieutheosau, self._tenmuctieutheosau = s["theosaucu"]
-            s["theosaucu"] = None
-            self._logtk(f"Thành viên: {lydo}, trả Theo sau như cũ ({'bật' if self._is_tudongtheosau else 'tắt'})")
-
-    def _epthesautapkich(self, s, idtruong, vaitro):
-        # Ngoài phó bản: thành viên chưa theo sau trưởng nhóm / trưởng đội thì ép Theo sau (Theo sau cũ nhớ vào s["theosaucu"]),
-        # vào phó bản / dừng thì _trathesautapkich trả lại -> trong phó bản đánh theo cấu hình Theo sau của người dùng
-        if not idtruong or (self._is_tudongtheosau and self._idmuctieutheosau == int(idtruong)):
-            return
-        if s.get("theosaucu") is None:
-            s["theosaucu"] = (self._is_tudongtheosau, self._idmuctieutheosau, self._tenmuctieutheosau)
-        self._is_tudongtheosau = True
-        self._idmuctieutheosau = int(idtruong)
-        self._tenmuctieutheosau = self._tenidnguoichoi(idtruong)
-        self._logtk(f"Thành viên: ép Theo sau {vaitro} {self._tenmuctieutheosau} lúc đi tìm {TENNPCTAPKICH} (vào phó bản thì trả lại)")
 
     def _batdanhquaitapkich(self, s):
         # Ô cần cho đánh quái người dùng quên bật thì đổi giúp, dừng thì trả lại. "Chỉ đánh người chơi" của người dùng giữ nguyên
@@ -188,8 +179,8 @@ class TacTuTapKich:
         return bool(info and info.get("_is_dangtapkich"))
 
     def _xulymenutapkich(self):
-        # Gọi mỗi lượt: menu "Muốn vào không ?" (trưởng nhóm chọn "Bớt nói nhảm" thì mọi thành viên đều hiện) -> chọn lựa chọn 1 "Dùng 5 Ngân
-        # Bảo gia tăng 50% kinh nghiệm"; hộp Xác Nhận / Hủy Bỏ mua Võ Lâm Bại Hoại Lễ Bao (trong phó bản / ngay sau khi chọn vào) -> Xác Nhận.
+        # Gọi mỗi lượt: menu "Muốn vào không ?" (trưởng nhóm chọn "Bớt nói nhảm" thì mọi thành viên đều hiện) -> chọn lựa chọn cuối "Tiến vào"
+        # (không "Dùng 5 Ngân Bảo gia tăng 50% kinh nghiệm"); hộp Xác Nhận / Hủy Bỏ mua Võ Lâm Bại Hoại Lễ Bao (trong phó bản / ngay sau khi chọn vào) -> đóng, không mua.
         # Trưởng nhóm đang tự nói chuyện NPC (hoithoai) thì để _noichuyenlls chọn
         if not self._is_thamgiatapkich():
             return
@@ -215,15 +206,16 @@ class TacTuTapKich:
         if hop[0] and not hop[1].startswith(LENHHOPKHONGPHAITAPKICHs) \
                 and (moitruong.get_is_bandotapkichmonphai() or now - self._lucchonvaotapkich < THOIGIANHOPSAUVAO):
             self._lucchonmenutapkich = now
-            moitruong.action_ngatdichuyen()
-            moitruong.action_thucthicaulenh(hop[1])
+            # Không mua Lễ Bao nữa (2026-11-30, tốn kém): chỉ đóng hộp như bấm Hủy Bỏ, không gửi lệnh Xác Nhận
             moitruong.action_donghopxacnhannpc()
-            self._logtk(f"Hộp xác nhận (mua Lễ Bao): bấm Xác Nhận ({hop[1]!r}), đóng hộp")
+            self._logtk(f"Hộp xác nhận (mua Lễ Bao): không mua, đóng hộp (bỏ lệnh {hop[1]!r})")
 
     @staticmethod
     def _chonlenhvaotapkich(noidung, lenhs):
-        # Menu vào: "Hãy chọn cách tham gia" -> lựa chọn cuối "Tự do đi vào"; "Muốn vào không ?" -> lựa chọn 1
-        return lenhs[-1] if LOINPCVAOTUDO in noidung.lower() else lenhs[0]
+        # Menu vào luôn chọn lựa chọn cuối = vào thường, không tốn tiền: "Hãy chọn cách tham gia" -> "Tự do đi vào"; "Muốn vào không ?"
+        # (visit.3 "Dùng 5 Ngân Bảo gia tăng 50% kinh nghiệm" / visit.4 "Tiến vào") -> "Tiến vào". Bỏ mua 50% kinh nghiệm 2026-11-30
+        # (người dùng: tốn kém, acc đã full cấp 100)
+        return lenhs[-1]
 
     # --- Vòng chính ------------------------------------------------------------------------------------------------------------------
     def _xulytapkich(self):
@@ -269,8 +261,6 @@ class TacTuTapKich:
                 s.pop("dalogchobuff", None)
                 self._logtk(f"Đã vào phó bản (vòng {s['sovong'] + 1}, tên bản đồ game {moitruong.get_tenbandogame()!r})")
             s["chedo"] = "danhquai"
-            # Vào phó bản rồi: thôi ép Theo sau trưởng nhóm, trả Theo sau như cũ (đánh tự do)
-            self._trathesautapkich(s, "đã vào phó bản")
             self._batdanhquaitapkich(s)
             # Thủ Lĩnh là con cuối: thấy rồi thì thôi đi dò, đứng đánh; khuất tầm nhìn thì quay về chỗ thấy lần cuối
             diachiboss = self._timnpctapkich(tenca = TENBOSSTAPKICH)[0]
@@ -293,28 +283,53 @@ class TacTuTapKich:
             if self._is_dugioihanvong("tapkich", s["sovong"]):
                 self._ketthuctapkich("✅ Đủ số vòng đặt ở Hàng việc")
                 return None
+        # Kẹt vùng kín sau khi ra phó bản: xét cho cả thành viên (Ngốc 347 2026-11-30 13:45 thành viên đội bị thả ở Trang Viện (165, 81),
+        # "không ra đường" tới trưởng nhóm mãi vì trước chỉ trưởng nhóm xét)
+        yeucau = self._thoatvungkintapkich(s)
+        if yeucau is not False:
+            return yeucau
         if self.get_is_thanhviendoiviec("tapkich"):
             # Thành viên đội phó bản: không bao giờ tự dẫn đi vào (trưởng đội dis / nhóm tan mà mình thành trưởng nhóm / không có nhóm
             # thì chờ trưởng đội mời lại, trước từng tự nói chuyện NPC liên tục)
             s["chedo"] = "thanhvien"
             idtruong = self.get_idtruongdoiviec("tapkich")
             if moitruong.get_is_dangnamtrongnhom() and moitruong.get_idnguoichoitruongnhom() == idtruong:
-                self._epthesautapkich(s, idtruong, "trưởng đội")
-                s["trangthai"] = "thành viên đội: đi theo trưởng đội" + ("" if self._is_tudongtheosau else " (chưa bật Theo sau!)")
+                s["trangthai"] = "thành viên đội: " + ("Theo sau" if self._is_tudongtheosau else "không Theo sau (tự do)")
             else:
                 s["trangthai"] = f"thành viên đội: chờ trưởng đội {self._tenidnguoichoi(idtruong)} lập nhóm (không tự vào)"
+            if not self._is_tudongtheosau:
+                return self._vebandophaithanhvien(s, idbando, idtruong)
             return None
         if moitruong.get_is_dangnamtrongnhom() and not moitruong.get_is_truongnhom():
-            # Thành viên: Theo sau lo đi lại, menu vào / Lễ Bao tự chọn (_xulymenutapkich). Chưa theo sau trưởng nhóm thì tự bật Theo sau
-            # trưởng nhóm (Theo sau cũ nhớ lại, dừng Tập Kích thì trả)
+            # Thành viên: menu vào / Lễ Bao tự chọn (_xulymenutapkich). Đi lại theo ô Theo sau của chính acc này (không ép bật)
             s["chedo"] = "thanhvien"
-            self._epthesautapkich(s, moitruong.get_idnguoichoitruongnhom(), "trưởng nhóm")
-            s["trangthai"] = "thành viên: đi theo trưởng nhóm" + ("" if self._is_tudongtheosau else " (chưa bật Theo sau!)")
+            s["trangthai"] = "thành viên: " + ("Theo sau" if self._is_tudongtheosau else "không Theo sau (tự do)")
+            if not self._is_tudongtheosau:
+                return self._vebandophaithanhvien(s, idbando, moitruong.get_idnguoichoitruongnhom())
             return None
-        yeucau = self._thoatvungkintapkich(s)
-        if yeucau is not False:
-            return yeucau
         return self._buocvaotapkich(s, idbando)
+
+    def _vebandophaithanhvien(self, s, idbando, idtruong):
+        # Thành viên không Theo sau: ra khỏi phó bản thì tự đi lại bản đồ môn phái bị Tập Kích (trước rơi xuống lộ trình điểm đánh, không
+        # về), tới nơi thì lại gần trưởng nhóm (cùng máy / LAN) để NPC không bảo "gọi tất cả thành viên tới", không thấy trưởng nhóm thì
+        # đứng chờ. Trưởng nhóm chọn vào thì menu hiện cho mọi thành viên (_xulymenutapkich chọn)
+        s["chedo"] = "dichuyen"
+        moitruong = self.moitruong
+        bandophai = BANDOMONPHAI[s["phai"]]
+        if idbando != bandophai:
+            s["trangthai"] += f": tự tới {laytenbando(bandophai)}"
+            buoc = self._lapbuocditoibando(bandophai, is_hoithanhphu = True)
+            if buoc["loai"] in ("toinoi", "khongduong"):
+                s["trangthai"] = f"thành viên không Theo sau: không có đường tới {laytenbando(bandophai)}: {buoc['mota']}"
+                self._baodungcho("Tập Kích", s["trangthai"])
+                return None
+            return self._thuchienbuocditoibando(buoc, bandophai, None, f"[TẬP KÍCH] Thành viên tới {TENMONPHAI.get(s['phai'], s['phai'])}")
+        info = self._laythongtinnguoichoi(idtruong) if idtruong else None
+        if info and moitruong.get_is_cungbando(info, idbando) and (info.get("x") or info.get("y"))                 and moitruong.get_khoangcachdiem(info["x"], info["y"]) > KHOANGCACHTHANHVIENTAPKICH:
+            s["trangthai"] += f": lại gần trưởng nhóm {info.get('tennhanvat') or idtruong}"
+            return {"yeucau": YEUCAUDICHUYENDICHUYENTUDO, "toadodich": (info["x"], info["y"], idbando), "khoangcachtoida": 2.}
+        s["trangthai"] += f": đứng chờ ở {laytenbando(bandophai)}"
+        return None
 
     def _thanhvienchuasansangtapkich(self):
         # Thành viên nhóm đang thấy trên màn hình chưa sẵn sàng vào phó bản: máu dưới NGUONGMAUVAOTAPKICH %, hoặc (mình Thục Sơn bật Tự
@@ -422,11 +437,11 @@ class TacTuTapKich:
                 moitruong.action_ngatdichuyen()
                 return None
             s.setdefault("lucchobuff", now)
-            if chuas and now - s["lucchobuff"] < THOIGIANCHOBUFFTAPKICH:
+            if chuas and self._keocap and now - s["lucchobuff"] < THOIGIANCHOBUFFTAPKICH:
                 s["trangthai"] = f"chờ đồng đội đủ máu / buff trước khi vào: {', '.join(chuas)}"
                 moitruong.action_ngatdichuyen()
                 return None
-            if chuas and not s.get("dalogchobuff"):
+            if chuas and self._keocap and not s.get("dalogchobuff"):
                 s["dalogchobuff"] = True
                 self._logtk(f"Chờ buff quá {int(THOIGIANCHOBUFFTAPKICH)}s ({', '.join(chuas)}): vẫn vào")
         # Không ghi toạ độ vào trạng thái: NPC đi lại, mỗi lần đổi là 1 dòng log
@@ -449,7 +464,7 @@ class TacTuTapKich:
 
     def _noichuyentapkich(self, s, diachinpc, idnpc):
         # Tới cạnh đúng con NPC idnpc, "look" -> menu 1 chọn lựa chọn 1 "Bớt nói nhảm đi, ta oánh nè !" -> menu "Muốn vào không ?" chọn lựa
-        # chọn 1 "Dùng 5 Ngân Bảo". NPC bảo "Hãy gọi tất cả thành viên trong đội tới đây..." (không có lựa chọn) thì chờ thành viên;
+        # chọn lựa chọn cuối "Tiến vào" (không dùng Ngân Bảo). NPC bảo "Hãy gọi tất cả thành viên trong đội tới đây..." (không có lựa chọn) thì chờ thành viên;
         # "NPC đang cùng chiến đấu với người chơi" (đội khác đang đánh) thì đóng menu, bỏ qua con này.
         # -> (None | "xong" | "chothanhvien" | "dangchiendau", yêu cầu di chuyển)
         moitruong = self.moitruong
@@ -549,7 +564,7 @@ class TacTuTapKich:
         moitruong = self.moitruong
         do = s["do"]
         if not do or do["idbando"] != idbando:
-            diems = list(self._taodiemdo(idbando))
+            diems = list(self._taodiemdo(idbando) if is_timnpc else self._taodiemdo(idbando, canh = CANHKHOIDOTAPKICH))
             vitri = self._sovitri.timnpc(TENNPCTAPKICH, idbando = idbando) if is_timnpc else None
             if vitri:
                 diems.insert(0, tuple(vitri[1:3]))
@@ -559,12 +574,20 @@ class TacTuTapKich:
             # Bắt đầu từ chỗ từng thấy NPC, không có thì từ điểm gần mình nhất
             toado = moitruong.get_toado()
             i = 0 if vitri else min(range(len(diems)), key = lambda k: math.dist(diems[k], toado))
-            do = s["do"] = {"idbando": idbando, "diems": diems, "i": i, "luc": time.time()}
+            do = s["do"] = {"idbando": idbando, "diems": diems, "i": i, "luc": time.time(), "batdau": time.time(), "lancuoi": time.time()}
             self._logtk(f"{laytenbando(idbando)}: {len(diems)} điểm dò")
         x, y = do["diems"][do["i"]]
-        if moitruong.get_khoangcachdiem(x, y) <= KHOANGCACHTOIDIEMTAPKICH or time.time() - do["luc"] > THOIGIANMOIDIEMTAPKICH:
+        # Đang có mục tiêu (đánh dọc đường): lùi mốc "luc" đúng bằng thời gian trôi từ lần gọi trước (kẹp 1s phòng vòng lặp treo lâu)
+        now = time.time()
+        if now - self._thoidiemcomuctieugannhat < 1.:
+            do["luc"] += min(now - do.get("lancuoi", now), 1.)
+        do["lancuoi"] = now
+        if moitruong.get_khoangcachdiem(x, y) <= KHOANGCACHTOIDIEMTAPKICH or now - do["luc"] > THOIGIANMOIDIEMTAPKICH                 or now - do.get("batdau", 0.) > THOIGIANTOIDAMOIDIEMTAPKICH:
+            if moitruong.get_khoangcachdiem(x, y) > KHOANGCACHTOIDIEMTAPKICH:
+                self._logtk(f"Bỏ điểm dò {do['i'] + 1}/{len(do['diems'])} ({x}, {y}): quá giờ chưa tới "
+                            f"(đi {now - do['luc']:.0f}s, cả đánh {now - do.get('batdau', now):.0f}s)")
             do["i"] = (do["i"] + 1) % len(do["diems"])
-            do["luc"] = time.time()
+            do["luc"] = do["batdau"] = now
             x, y = do["diems"][do["i"]]
         s["trangthai"] = f"{nhan} (điểm {do['i'] + 1}/{len(do['diems'])})"
         self._capnhatbuocdichuyen(f"Tập Kích: {nhan} (điểm {do['i'] + 1}/{len(do['diems'])})")

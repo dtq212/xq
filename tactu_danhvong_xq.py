@@ -23,7 +23,7 @@ from nhiemvu_xq import chuanhoaten, boma, timbandotheoten, laydiemluoi, _thumucg
 from thongbao_xq import baosuco
 from tienich_xq import phatam, canhbao, thaythefile
 from tactu_sumon_xq import THOIGIANCHOTRUYNA, KHOANGCACHTOICHAMTRUYNA
-from tactu_thienxu_xq import MUCTHIENXU, laynhiemvuthienxu
+from tactu_thienxu_xq import MUCTHIENXU, laynhiemvuthienxu, is_mucboquathienxu
 
 MUCDANHVONG = "Nhiệm vụ Danh Vọng"
 TETONGQUAN = "Tề Tổng Quản"
@@ -273,11 +273,11 @@ class TacTuDanhVong:
         mucs = self.moitruong.get_danhsachmucnhiemvu()
         if not mucs:
             return
-        for tenmuccha, laynv in ((MUCSUMON, laynhiemvusumon), (MUCDANHVONG, laynhiemvudanhvong),
-                                    (MUCTHIENXU, laynhiemvuthienxu)):
+        for tenmuccha, laynv, is_boqua in ((MUCSUMON, laynhiemvusumon, None), (MUCDANHVONG, laynhiemvudanhvong, None),
+                                           (MUCTHIENXU, laynhiemvuthienxu, is_mucboquathienxu)):
             nv = laynv(mucs)
             if nv and nv["is_thatbai"]:
-                self.action_huynhiemvuthatbai(None, tenmuccha, nv, lambda chu: self.moitruong._inlog(f"[HUỶ NHIỆM VỤ] {chu}"))
+                self.action_huynhiemvuthatbai(None, tenmuccha, nv, lambda chu: self.moitruong._inlog(f"[HUỶ NHIỆM VỤ] {chu}"), is_boqua)
                 return
 
     # --- Vòng chính ------------------------------------------------------------------------------------------------------------------

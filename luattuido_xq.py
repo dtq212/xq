@@ -35,9 +35,11 @@
 #           xét), "matsinhluc": và mất ít nhất N sinh lực, "noiluc" / "matnoiluc" như trên cho nội lực, "theluc": thể lực ≤ N (-1 = không
 #           xét), "hieuung": [mã điều kiện hiệu ứng (TENHIEUUNGDUNG)], trống = không xét, nhiều thì phải đủ hết, "noi": [mã nơi dùng
 #           (TENNOIDUNG)], trống = mọi nơi, nhiều thì ở 1 nơi khớp là đủ (16/11 chuyển từ 1 chuỗi sang ô tích), "monphai": [] = mọi môn phái,
-#           "chikhidanh": chỉ khi bật Tự động sử dụng kỹ năng, "khongphobanrieng": không dùng ở Lăng Ly Sơn / Phong Yêu Kính / Tập Kích,
+#           "chikhidanh": chỉ khi bật Tự động sử dụng kỹ năng, "chikhimuctieupk": chỉ khi mục tiêu hiện tại là người chơi / bảo thú
+#           (không phải quái; người dùng 2026-11-30: buff lúc không có ai để PK thì phí), "khongphobanrieng": không dùng ở Lăng Ly Sơn / Phong Yêu Kính / Tập Kích / Chiến trường,
+#           "sinhlucdatinh": ngưỡng sinh lực khi đang Dã Tính (0 = như "sinhluc"), "sinhlucnoi": {mã nơi: ngưỡng} thay "sinhluc" ở nơi đó,
 #           "giancach": tối thiểu chừng này giây giữa 2 lần dùng của luật, "ghichu": ...}. Có nhiều điều kiện thì phải đủ hết.
-#           File cũ chưa có "dung" thì lấy DUNGMACDINH (đúng các điều kiện viết cứng trước đây, chuyển sang 2026-11-14).
+#           Từ 2026-12-01 "dung" KHÔNG còn lưu trong file: dựng từ 7 nhóm cố định NHOMDUNG + "dungnhom" (bật / ngưỡng từng nhóm).
 #           Pháp bảo theo sinh lực, An Xá Phù, bảo thú vật phẩm vẫn viết cứng (có tuỳ chọn riêng)
 #   Luật hành động ("luat") có thêm "khi": [mã việc trong TENVIECLUAT] = chỉ áp dụng khi bot đang làm 1 trong các việc này (Săn Tinh Anh /
 #           Phong Yêu Kính); trống = mọi lúc (người dùng 22/11: bán Lam Kim chỉ lúc Săn Tinh Anh, cho rạch ròi). Lúc không làm việc đó thì
@@ -61,7 +63,7 @@ from hangso_xq import (HACCAU, LAMCAU, HOACAU, HONGCAU, TUSAMDON, CAPCUUDON, HOA
                        KIMTANGTAN, KHIMACHDON, XALOITU, NGANHANHTU, TUTINHDON, PHUCSINHDON, THANHTAMDAN, KHUMATAN, THILUYENDON, THILUYENQUA,
                        CAOCAPBAOTHUTHUCPHAM, THUCANBAOTHUCAOCAP, ANXAPHU, NHANSAM, TAITAOHOAN, HOITHANHPHU, THIENLYHUUTINH, PHIHANHPHU, THOHANHCHAU, CAOBOCTACDAN,
                        TANGBAODO, THIENNGUYENDON, THIENNGUYENDAN, HOIBANGPHU, TINHNGUYENDON, CUONGTHIPHU, NGUYENLIEULUYENDONs,
-                       CHUTIEMTAPHOA, CHUTUULAU, LAOTUU, DUAHAU, TRIDUOC, PHUCDUOC, LONGTIENTHAO, HOATLACHOAN, CAPCUUDON)
+                       CHUTIEMTAPHOA, CHUTUULAU, LAOTUU, DUAHAU, TRIDUOC, PHUCDUOC, LONGTIENTHAO, HOATLACHOAN, CAPCUUDON, TENMONPHAI)
 
 HANHDONG_GIU = "giu"
 HANHDONG_BAN = "ban"
@@ -118,6 +120,9 @@ NOI_KHONGPK = "khongpk"
 TENNOIDUNG = {NOI_MOINOI: "Mọi nơi", NOI_DANGPK: "Bản đồ PK, đang bật PK", NOI_KHAIKHOANG: "Bản đồ PK, đang khai khoáng (không bật PK)",
               NOI_BANDOPK: "Bản đồ PK, không bật PK, không khai khoáng", NOI_PHOBAN: "Phó bản (không bật PK)",
               NOI_KHONGPK: "Bản đồ không PK (thành thị...)"}
+# Tên ngắn cho ô "Sinh lực dưới riêng theo nơi" (sinhlucnoi) và cột bảng
+TENNOIDUNGNGAN = {NOI_DANGPK: "Đang PK", NOI_KHAIKHOANG: "Khai khoáng", NOI_BANDOPK: "Bản đồ PK khác", NOI_PHOBAN: "Phó bản",
+                  NOI_KHONGPK: "Không PK"}
 # Mã cũ (lựa chọn lồng nhau, trước 16/11) -> các vùng tương ứng, giữ đúng cách bot đã hiểu: "Bản đồ PK" gồm cả phó bản,
 # "Nơi khác" = không đang PK và không phó bản
 NOIDUNGCU = {"bandopk": (NOI_DANGPK, NOI_KHAIKHOANG, NOI_BANDOPK, NOI_PHOBAN), "khaikhoang": (NOI_DANGPK, NOI_KHAIKHOANG),
@@ -129,8 +134,18 @@ TENHIEUUNGDUNG = {HIEUUNG_KHONG: "Không xét", "thieu_huyetthach": "Chưa có h
                   "thieu_phapluc": "Chưa có hiệu ứng Pháp Lực Thạch", "thieu_thiennguyen": "Chưa có hiệu ứng Thiên Nguyên Đơn",
                   "thieu_nganhanh": "Chưa có hiệu ứng Ngân Hạnh Tử", "thieu_xaloi": "Chưa có hiệu ứng Xá Lợi Tử",
                   "co_datinh": "Đang có Dã Tính Cuồng Lực", "thieu_datinh": "Chưa có Dã Tính Cuồng Lực",
-                  "bikhongche": "Đang dính Thực Cốt / Thực Giáp / Thiêu Đốt / Bất Động..."}
-TRUONGSODUNG = ("sinhluc", "matsinhluc", "noiluc", "matnoiluc", "theluc", "giancach")
+                  "bikhongche": "Đang dính Thực Cốt / Thực Giáp / Thiêu Đốt / Bất Động...",
+                  "thieu_cuamon": "Chưa có hiệu ứng của chính món (mỗi món xét riêng)"}
+# "thieu_cuamon" (2026-12-01, gộp các luật buff 1 món thành 1 luật nhiều món): luật được tách thành từng món, mỗi món dùng điều kiện
+# "thieu_..." của chính nó theo bảng này, có mốc giãn cách riêng. Món không có trong bảng thì không xét hiệu ứng
+HIEUUNGCUAMON = {TIEUHUYETTHACH: "thieu_huyetthach", TIEUPHAPLUCTHACH: "thieu_phapluc", THIENNGUYENDON: "thieu_thiennguyen",
+                 NGANHANHTU: "thieu_nganhanh", XALOITU: "thieu_xaloi"}
+# "sinhlucdatinh": đang Dã Tính Cuồng Lực thì dùng ngưỡng sinh lực này thay "sinhluc" (0 = không có ngưỡng riêng). Gộp cặp luật
+# "Chưa có Dã Tính" / "Đang có Dã Tính" trước đây thành 1 luật (người dùng 2026-12-01: luật nhiều quá, rối)
+TRUONGSODUNG = ("sinhluc", "sinhlucdatinh", "matsinhluc", "noiluc", "matnoiluc", "theluc", "giancach")
+# Ngưỡng riêng dạng {mã: %} (0 / trống = bỏ): "sinhlucnoi" / "noilucnoi" theo nơi đang đứng, "sinhlucmonphai" theo môn phái
+# (2026-12-01: gộp "Huyết Thạch" + "Huyết Thạch Mao Sơn"). Thứ tự: Dã Tính > max(theo nơi hoặc chung, theo môn phái)
+TRUONGNGUONGRIENG = {"sinhlucnoi": TENNOIDUNGNGAN, "noilucnoi": TENNOIDUNGNGAN, "sinhlucmonphai": TENMONPHAI}
 # Giãn cách mặc định giữa 2 lần dùng của 1 luật (giây): bằng THOIGIANCHOXACNHANHOIVATPHAM, gửi rồi mà chưa vào hồi thì chừng này giây
 # sau gửi lại
 GIANCACHDUNGMACDINH = 1.
@@ -191,42 +206,100 @@ MUABUMACDINH = [
     {"vatpham": DUAHAU, "npc": CHUTUULAU, "duoi": 30, "muatoi": 30, "chikhi": CHIKHI_TRIEUHOIBAOTHU},
 ]
 
-# Dùng vật phẩm viết cứng trước đây trong tactu_vatpham_xq.action_tudongsudungvatpham (cùng điều kiện, cùng thứ tự)
-_HOISINHLUCPK = [TRIDUOC, THILUYENQUA, THILUYENDON, CAPCUUDON, HOATLACHOAN]
-_HOINOILUCPK = [PHUCDUOC, LONGTIENTHAO, THILUYENDON, HOATTAMDON]
-DUNGMACDINH = [
-    {"vatpham": [TIEUPHAPLUCTHACH], "noiluc": 50, "hieuung": "thieu_phapluc", "noi": list(NOIDUNGCU["bandopk"]), "giancach": 2.5,
-     "ghichu": "Pháp Lực Thạch"},
-    {"vatpham": [TIEUHUYETTHACH], "sinhluc": 75, "hieuung": "thieu_huyetthach", "noi": [NOI_DANGPK, NOI_KHAIKHOANG], "giancach": 2.5,
-     "ghichu": "Huyết Thạch khi PK / khai khoáng"},
-    {"vatpham": [TIEUHUYETTHACH], "sinhluc": 50, "hieuung": "thieu_huyetthach", "monphai": "maoson", "giancach": 2.5,
-     "ghichu": "Huyết Thạch Mao Sơn"},
-    {"vatpham": [TIEUHUYETTHACH], "sinhluc": 25, "hieuung": "thieu_huyetthach", "giancach": 2.5, "ghichu": "Huyết Thạch máu thấp"},
-    {"vatpham": [THIENNGUYENDON], "hieuung": "thieu_thiennguyen", "noi": NOI_DANGPK, "monphai": "daohoanguyen", "giancach": 2.5,
-     "ghichu": "Buff khi PK"},
-    {"vatpham": [NGANHANHTU], "hieuung": "thieu_nganhanh", "noi": NOI_DANGPK, "giancach": 2.5, "ghichu": "Buff khi PK"},
-    {"vatpham": [XALOITU], "hieuung": "thieu_xaloi", "noi": NOI_DANGPK, "giancach": 2.5, "ghichu": "Buff khi PK"},
-    # Hồi sinh lực: mỗi luật 1 cặp, đang Dã Tính Cuồng Lực (Đào Hoa) thì ≤ 15% mới dùng (người dùng 2026-11-14). Sinh lực đọc ra luôn
-    # chẵn (x2) nên "< 15%" cũng là ≤ 15%
-    {"vatpham": list(_HOISINHLUCPK), "sinhluc": 75, "matsinhluc": 2500, "hieuung": "thieu_datinh", "noi": NOI_DANGPK, "chikhidanh": True,
-     "khongphobanrieng": True, "ghichu": "Hồi sinh lực khi PK"},
-    {"vatpham": list(_HOISINHLUCPK), "sinhluc": 15, "matsinhluc": 2500, "hieuung": "co_datinh", "noi": NOI_DANGPK, "chikhidanh": True,
-     "khongphobanrieng": True, "ghichu": "Hồi sinh lực khi PK (Dã Tính)"},
-    {"vatpham": _HOISINHLUCPK[::-1], "sinhluc": 35, "matsinhluc": 2500, "hieuung": "thieu_datinh", "noi": NOI_PHOBAN, "khongphobanrieng": True,
-     "ghichu": "Hồi sinh lực ở phó bản"},
-    {"vatpham": _HOISINHLUCPK[::-1], "sinhluc": 15, "matsinhluc": 2500, "hieuung": "co_datinh", "noi": NOI_PHOBAN, "khongphobanrieng": True,
-     "ghichu": "Hồi sinh lực ở phó bản (Dã Tính)"},
-    {"vatpham": [HOATLACHOAN], "sinhluc": 75, "hieuung": "thieu_datinh", "noi": list(NOIDUNGCU["khac"]), "chikhidanh": True, "khongphobanrieng": True,
-     "ghichu": "Hồi sinh lực"},
-    {"vatpham": [HOATLACHOAN], "sinhluc": 15, "hieuung": "co_datinh", "noi": list(NOIDUNGCU["khac"]), "chikhidanh": True, "khongphobanrieng": True,
-     "ghichu": "Hồi sinh lực (Dã Tính)"},
-    {"vatpham": list(_HOINOILUCPK), "noiluc": 75, "matnoiluc": 3000, "noi": NOI_DANGPK, "chikhidanh": True, "khongphobanrieng": True,
-     "ghichu": "Hồi nội lực khi PK"},
-    {"vatpham": _HOINOILUCPK[::-1], "noiluc": 35, "matnoiluc": 3000, "noi": NOI_PHOBAN, "chikhidanh": True, "khongphobanrieng": True,
-     "ghichu": "Hồi nội lực ở phó bản"},
-    {"vatpham": [KHUMATAN, THANHTAMDON], "hieuung": "bikhongche", "noi": NOI_DANGPK, "chikhidanh": True, "ghichu": "Giải hiệu ứng xấu"},
-    {"vatpham": [BATTIENDON], "theluc": 5, "giancach": 30., "ghichu": "Hồi thể lực"},
-]
+# Tự động sử dụng vật phẩm: 7 nhóm CỐ ĐỊNH (người dùng 2026-12-01: luật nhiều quá, rối; chỉ cần sửa ngưỡng). Món, thứ tự ưu tiên, nơi,
+# điều kiện viết cứng ở đây (lấy đúng bộ luật người dùng đang chạy 01/12); file chỉ lưu "dungnhom" = {mã nhóm: {"bat": bool,
+# khoá ngưỡng: số}}. Mỗi nhóm: (tên, [(khoá ngưỡng, nhãn, mặc định)], hàm ngưỡng -> các luật "dung" như trước để tactu xét)
+_HOISINHLUC = [TRIDUOC, THILUYENQUA, THILUYENDON, CAPCUUDON, HOATLACHOAN]
+_HOINOILUC = [PHUCDUOC, LONGTIENTHAO, THILUYENDON, HOATTAMDON]
+# Thuốc nội lực rẻ dùng mọi nơi, chỉ phái tốn nội lực: Thục Sơn, Côn Luân, Vân Mộng Cốc, Đường Môn (người dùng 2026-12-01; trước là
+# luật theo tên nhân vật Thk / Gạ / Lầy, thực ra là đại diện các phái này)
+_HOINOILUCRE = [ANTHANHOAN, "Bổ Tâm Đơn", PHUCDUOC]
+MONPHAINOILUCRE = ["thucson", "conluan", "vanmongcoc", "duongmon"]
+# Đánh: chỉ khi bật Tự động sử dụng kỹ năng + mục tiêu là người chơi / bảo thú
+_DANHPK = {"chikhidanh": True, "chikhimuctieupk": True}
+
+
+def _theonoi(nguongs, truongchung, truongrieng):
+    # {mã nơi: ngưỡng} -> phần luật: nơi có ngưỡng > 0 mới dùng (0 = không dùng ở đó); nơi đầu là ngưỡng chung, nơi sau ngưỡng riêng
+    co = {m: n for m, n in nguongs.items() if n > 0}
+    if not co:
+        return None
+    dau = next(iter(co))
+    return {"noi": list(co), truongchung: co[dau], truongrieng: {m: n for m, n in co.items() if m != dau}}
+
+
+def _luathoisinhluc(n):
+    phan = _theonoi({NOI_DANGPK: n["pk"], NOI_PHOBAN: n["phoban"]}, "sinhluc", "sinhlucnoi")
+    # Điều kiện đánh chỉ xét lúc Đang PK (ở phó bản không có mục tiêu PK); không dùng ở Lăng Ly Sơn / PYK / Tập Kích / Chiến trường
+    return [dict(phan, vatpham = _HOISINHLUC, sinhlucdatinh = n["datinh"], matsinhluc = n["mat"], danhchipk = True,
+                 khongphobanrieng = True, giancach = 1., **_DANHPK)] if phan else []
+
+
+def _luathoinoiluc(n):
+    luats = []
+    phan = _theonoi({NOI_DANGPK: n["pk"], NOI_PHOBAN: n["phoban"]}, "noiluc", "noilucnoi")
+    if phan:
+        luats.append(dict(phan, vatpham = _HOINOILUC, matnoiluc = n["mat"], danhchipk = True, khongphobanrieng = True, giancach = 1.,
+                          **_DANHPK))
+    if n["re"] > 0:
+        luats.append({"vatpham": _HOINOILUCRE, "noiluc": n["re"], "monphai": MONPHAINOILUCRE, "chikhidanh": True, "giancach": 15., "ghichu": "Thuốc rẻ"})
+    return luats
+
+
+def _luatduytrisinhluc(n):
+    # "chung" 0 = không xét sinh lực (luôn giữ hiệu ứng); nơi / Mao Sơn 0 = như chung
+    return [{"vatpham": [TIEUHUYETTHACH], "hieuung": ["thieu_huyetthach"], "sinhluc": n["chung"],
+             "sinhlucnoi": {NOI_DANGPK: n["pk"], NOI_KHAIKHOANG: n["khaikhoang"]}, "sinhlucmonphai": {"maoson": n["maoson"]},
+             "giancach": 2.5}]
+
+
+NHOMDUNG = {
+    "giaihieuung": ("Giải hiệu ứng", [], lambda n: [
+        {"vatpham": [KHUMATAN, THANHTAMDON], "hieuung": ["bikhongche"], "noi": [NOI_DANGPK], "giancach": 1., **_DANHPK}]),
+    "hoisinhluc": ("Hồi sinh lực nhanh", [
+        ("pk", "Đang PK: sinh lực dưới (%, 0 = không dùng)", 75), ("phoban", "Phó bản: sinh lực dưới (%, 0 = không dùng)", 20),
+        ("datinh", "Đang Dã Tính: sinh lực dưới (%, 0 = như trên)", 20), ("mat", "Và mất ít nhất (sinh lực, 0 = không xét)", 2500)],
+        _luathoisinhluc),
+    "hoinoiluc": ("Hồi nội lực nhanh", [
+        ("pk", "Đang PK: nội lực dưới (%, 0 = không dùng)", 75), ("phoban", "Phó bản: nội lực dưới (%, 0 = không dùng)", 20),
+        ("mat", "Và mất ít nhất (nội lực, 0 = không xét)", 3000),
+        ("re", "An Thần Hoàn / Bổ Tâm Đơn / Phục Dược (mọi nơi, khi bật đánh, CHỈ Thục Sơn / Côn Luân / Vân Mộng Cốc / Đường Môn): "
+                "nội lực dưới (%, 0 = không dùng)", 20)], _luathoinoiluc),
+    "duytrisinhluc": ("Duy trì sinh lực (Huyết Thạch)", [
+        ("chung", "Sinh lực dưới (%, 0 = luôn giữ hiệu ứng)", 20), ("pk", "Đang PK: sinh lực dưới (%, 0 = như trên)", 75),
+        ("khaikhoang", "Khai khoáng: sinh lực dưới (%, 0 = như trên)", 75),
+        ("maoson", "Mao Sơn: sinh lực dưới (%, 0 = như trên; lấy ngưỡng cao hơn)", 50)], _luatduytrisinhluc),
+    "duytrinoiluc": ("Duy trì nội lực (Pháp Lực Thạch)", [("chung", "Nội lực dưới (%, 0 = luôn giữ hiệu ứng)", 20)], lambda n: [
+        {"vatpham": [TIEUPHAPLUCTHACH], "hieuung": ["thieu_phapluc"], "noiluc": n["chung"], "giancach": 2.5}]),
+    "hoitheluc": ("Hồi thể lực", [("theluc", "Thể lực còn ≤", 5)], lambda n: [
+        {"vatpham": [BATTIENDON], "theluc": n["theluc"], "giancach": 30.}]),
+    "buff": ("Buff khi PK", [], lambda n: [
+        {"vatpham": [THIENNGUYENDON], "hieuung": ["thieu_thiennguyen"], "monphai": ["daohoanguyen"], "noi": [NOI_DANGPK],
+         "giancach": 2.5, **_DANHPK},
+        {"vatpham": [NGANHANHTU, XALOITU], "hieuung": ["thieu_cuamon"], "noi": [NOI_DANGPK], "giancach": 2.5, **_DANHPK}]),
+}
+
+
+def _chuanhoadungnhom(giatri):
+    # {mã nhóm: {"bat", khoá ngưỡng...}} đủ mọi nhóm, số nguyên >= 0 (thiếu / sai = mặc định)
+    giatri = giatri if isinstance(giatri, dict) else {}
+    kq = {}
+    for ma, (_, nguongs, _) in NHOMDUNG.items():
+        cu = giatri.get(ma) if isinstance(giatri.get(ma), dict) else {}
+        kq[ma] = {"bat": bool(cu.get("bat", True))}
+        for khoa, _, macdinhso in nguongs:
+            try:
+                kq[ma][khoa] = max(0, int(float(cu.get(khoa, macdinhso))))
+            except (TypeError, ValueError):
+                kq[ma][khoa] = macdinhso
+    return kq
+
+
+def luatnhomdung(ma, cauhinh):
+    # Các luật "dung" (đã chuẩn hoá) của 1 nhóm theo ngưỡng, kể cả khi nhóm đang tắt (giao diện hiện mô tả)
+    ten, _, dung = NHOMDUNG[ma]
+    return [_chuanhoadung(dict(l, nhom = ma, ghichu = l.get("ghichu") or ten)) for l in dung(cauhinh)]
+
 
 _cache = {"dulieu": None, "mtime": None, "lankiemtra": 0.}
 # tailuat() xem file đổi chưa tối đa mỗi chừng này giây (mỗi lần xem là 2 lệnh hệ thống exists + getmtime, mà mỗi món mỗi lượt gọi
@@ -391,27 +464,69 @@ def _chuanhoadung(luat):
         kq[truong] = so if truong == "giancach" else int(so)
     kq["giancach"] = max(0.5, kq["giancach"])
     kq["theluc"] = max(-1, kq["theluc"])
-    for truong in ("sinhluc", "noiluc", "matsinhluc", "matnoiluc"):
+    for truong in ("sinhluc", "sinhlucdatinh", "noiluc", "matsinhluc", "matnoiluc"):
         kq[truong] = max(0, kq[truong])
+    # Ngưỡng riêng {mã: %} (TRUONGNGUONGRIENG)
+    for truong, tens in TRUONGNGUONGRIENG.items():
+        kq[truong] = {}
+        giatri = luat.get(truong) if isinstance(luat.get(truong), dict) else {}
+        for ma in tens:
+            try:
+                so = int(float(giatri.get(ma) or 0))
+            except (TypeError, ValueError):
+                so = 0
+            if so > 0:
+                kq[truong][ma] = so
     kq["hieuung"] = _danhsachma(luat.get("hieuung"), TENHIEUUNGDUNG, HIEUUNG_KHONG)
     kq["noi"] = _danhsachma(luat.get("noi"), TENNOIDUNG, NOI_MOINOI, NOIDUNGCU)
     kq["monphai"] = _danhsachmonphai(luat.get("monphai"))
     kq["chikhidanh"] = bool(luat.get("chikhidanh", False))
+    kq["chikhimuctieupk"] = bool(luat.get("chikhimuctieupk", False))
+    # "danhchipk": 2 điều kiện "Chỉ khi bật Tự động sử dụng kỹ năng" / "Chỉ khi mục tiêu PK" chỉ xét lúc Đang PK, nơi khác bỏ qua
+    # (2026-12-01: gộp "Hồi sinh lực / nội lực khi PK" với "... ở phó bản", ở phó bản không có mục tiêu PK)
+    kq["danhchipk"] = bool(luat.get("danhchipk", False))
     kq["khongphobanrieng"] = bool(luat.get("khongphobanrieng", False))
     kq["nhanvat"] = _danhsach(luat.get("nhanvat"))
     kq["ghichu"] = str(luat.get("ghichu") or "")
+    kq["nhom"] = luat.get("nhom") if luat.get("nhom") in NHOMDUNG else ""
     return kq
+
+
+def nguongsinhlucdung(luat, vungdung, is_datinh, tenmonphai = None):
+    # Ngưỡng sinh lực (%) của luật Dùng lúc này: đang Dã Tính mà luật có ngưỡng riêng thì lấy nó; không thì lớn hơn của (ngưỡng riêng
+    # nơi đang đứng, không có thì "sinhluc") và ngưỡng riêng môn phái. 0 = không xét sinh lực
+    if is_datinh and luat["sinhlucdatinh"]:
+        return luat["sinhlucdatinh"]
+    return max(luat["sinhlucnoi"].get(vungdung, luat["sinhluc"]), luat["sinhlucmonphai"].get(tenmonphai, 0))
+
+
+def nguongnoilucdung(luat, vungdung):
+    return luat["noilucnoi"].get(vungdung, luat["noiluc"])
+
+
+def tachluattungmon(luat):
+    # Luật có hiệu ứng "thieu_cuamon": mỗi món thành 1 luật riêng với điều kiện "thieu_..." của chính món đó (HIEUUNGCUAMON)
+    if "thieu_cuamon" not in luat["hieuung"]:
+        return [luat]
+    khac = [m for m in luat["hieuung"] if m != "thieu_cuamon"]
+    return [dict(luat, vatpham = [ten], hieuung = khac + ([HIEUUNGCUAMON[ten]] if ten in HIEUUNGCUAMON else []))
+            for ten in luat["vatpham"]]
 
 
 def motadieukiendung(luat):
     # 'Sinh lực < 75% · mất ≥ 2500 · Chưa có hiệu ứng Huyết Thạch' cho giao diện
     phans = []
-    if luat["sinhluc"]:
-        phans.append(f"Sinh lực < {luat['sinhluc']}%")
+    if luat["sinhluc"] or luat["sinhlucnoi"] or luat["sinhlucmonphai"]:
+        rieng = ", ".join([f"{TENNOIDUNGNGAN[m]} {n}%" for m, n in luat["sinhlucnoi"].items()]
+                          + [f"{TENMONPHAI[m]} {n}%" for m, n in luat["sinhlucmonphai"].items()])
+        phans.append(f"Sinh lực < {luat['sinhluc'] or '—'}%" + (f" ({rieng})" if rieng else ""))
+    if luat["sinhlucdatinh"]:
+        phans.append(f"Dã Tính < {luat['sinhlucdatinh']}%")
     if luat["matsinhluc"]:
         phans.append(f"mất ≥ {luat['matsinhluc']} sinh lực")
-    if luat["noiluc"]:
-        phans.append(f"Nội lực < {luat['noiluc']}%")
+    if luat["noiluc"] or luat["noilucnoi"]:
+        rieng = ", ".join(f"{TENNOIDUNGNGAN[m]} {n}%" for m, n in luat["noilucnoi"].items())
+        phans.append(f"Nội lực < {luat['noiluc'] or '—'}%" + (f" ({rieng})" if rieng else ""))
     if luat["matnoiluc"]:
         phans.append(f"mất ≥ {luat['matnoiluc']} nội lực")
     if luat["theluc"] >= 0:
@@ -419,7 +534,15 @@ def motadieukiendung(luat):
     phans.extend(TENHIEUUNGDUNG[ma] for ma in luat["hieuung"])
     if luat["chikhidanh"]:
         phans.append("đang bật đánh")
+    if luat["chikhimuctieupk"]:
+        phans.append("mục tiêu PK")
+    if luat["danhchipk"] and (luat["chikhidanh"] or luat["chikhimuctieupk"]):
+        phans[-1] += " (chỉ khi Đang PK)"
     return " · ".join(phans) if phans else "Luôn (mỗi lần hết hồi)"
+
+
+def _is_giongnhau(a, b, boquas):
+    return all(a[k] == b[k] for k in a if k not in boquas)
 
 
 def _chuanhoa(dulieu):
@@ -432,13 +555,12 @@ def _chuanhoa(dulieu):
     if nhats is None:
         # File cũ chưa có bảng nhặt: lấy danh sách nhặt viết cứng trước đây
         nhats = copy.deepcopy(NHATMACDINH)
-    dungs = dulieu.get("dung")
-    if dungs is None:
-        # File cũ chưa có bảng dùng vật phẩm: lấy các điều kiện viết cứng trước đây
-        dungs = copy.deepcopy(DUNGMACDINH)
+    # Bảng dùng vật phẩm: dựng từ 7 nhóm cố định + ngưỡng trong file ("dung" cũ trong file bỏ qua)
+    dungnhom = _chuanhoadungnhom(dulieu.get("dungnhom"))
     return {"luat": [_chuanhoaluat(l) for l in luats], "muabu": [_chuanhoamuabu(m) for m in dulieu.get("muabu") or []],
             "catkho": [_chuanhoacatkho(l) for l in catkhos], "is_catkhosauban": bool(dulieu.get("is_catkhosauban", True)),
-            "nhat": [_chuanhoanhat(l) for l in nhats], "dung": [_chuanhoadung(l) for l in dungs]}
+            "nhat": [_chuanhoanhat(l) for l in nhats], "dungnhom": dungnhom,
+            "dung": [l for ma, ch in dungnhom.items() if ch["bat"] for l in luatnhomdung(ma, ch)]}
 
 
 def macdinh():
@@ -478,7 +600,8 @@ def luuluat(dulieu):
     duongdan = duongdanluat()
     os.makedirs(os.path.dirname(duongdan), exist_ok = True)
     with open(duongdan + ".tmp", "w", encoding = "utf-8") as file:
-        json.dump(_chuanhoa(dulieu), file, ensure_ascii = False, indent = 2)
+        # "dung" dựng lại từ "dungnhom" mỗi lần tải, không ghi
+        json.dump({k: v for k, v in _chuanhoa(dulieu).items() if k != "dung"}, file, ensure_ascii = False, indent = 2)
     os.replace(duongdan + ".tmp", duongdan)
     # Vừa lưu thì lần tailuat() kế tiếp xem lại file ngay (không chờ GIANCACHKIEMTRAFILELUAT)
     _cache["lankiemtra"] = 0.

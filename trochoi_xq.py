@@ -323,6 +323,18 @@ class TroChoiManager:
             self.gui.hientatcagame()
         except Exception:
             pass
+        # terminate() kill thẳng, CuaSo.tatauto không chạy: nhờ từng bot trả cờ Đội ngũ đi theo phía client trước (bot đang điều khiển
+        # thì tắt cờ đó), chờ bot nhận lệnh (vòng lệnh 0,15s; lệnh đang chạy dở có thể chặn) tối đa 1,5s
+        try:
+            hwnds = [hwnd for hwnd, p in self.bot_processes.items() if p.is_alive()]
+            for hwnd in hwnds:
+                self.command_dict[hwnd] = "tracotheosaunhomgame"
+            hethan = time.time() + 1.5
+            while hwnds and time.time() < hethan:
+                hwnds = [hwnd for hwnd in hwnds if self.command_dict.get(hwnd) == "tracotheosaunhomgame"]
+                time.sleep(0.1)
+        except Exception:
+            pass
         for p in self.bot_processes.values():
             try:
                 p.terminate()

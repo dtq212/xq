@@ -10,8 +10,14 @@ from tkinter import ttk
 # chưa đạt mọi điều kiện (thuộc tính >= giá trị mong muốn) thì gửi lệnh tái tạo rồi desc lại, lặp tới khi đạt / hết số lần / bấm Dừng.
 # Lệnh tái tạo: "talk <ID NPC># giaotrangbi.<ID món># 0" như client gửi khi bấm tay (xem _taitao; NPC tìm theo tên).
 # Chạy luồng riêng trong tiến trình bot, không qua LoopChinh / LoopPhu.
+# Nhánh "Tái lên Hoàng Kim" (người dùng 2026-12-01): đồ Lam Kim chỉ có tỉ lệ tái tạo lên Hoàng Kim khi đã khảm TINH THẠCH (tên có
+# "+N", vd "Anh Kiệt Quyền Nhẫn +3"; ★ là Đoạn Thạch / Rèn luyện, KHÔNG liên quan), tái tạo hay làm rớt về +0 -> mỗi lần tên không
+# còn "+N" thì khảm 1 viên Tinh Thạch rồi mới tái tạo tiếp; thấy tên màu vàng (\x1bY) là đạt. Có điều kiện thuộc tính thì lên Hoàng
+# Kim xong tẩy tiếp tới khi đạt điều kiện như chế độ thường.
+# Lệnh khảm: "mix3 0# <ID đồ># <ID Tinh Thạch>#" (log [LỆNH GAME] 1049, 2026-12-01 08:23:32, người dùng khảm tay -> "Khảm ngọc Tử
+# Thần Lung Thủ thành công! Bạn nhận được Tử Thần Lung Thủ +1"), giống lệnh ép Đoạn Thạch. "mix2 XX#" máy chủ bỏ qua (08:22, đá không giảm).
 # Giao diện: nút "Tẩy thuộc tính đồ" ở tab Khác -> hộp thoại CuaSoTayThuocTinh, gửi lệnh qua command_dict:
-#   "taythuoctinh:<json {dieukiens: [[tên, giá trị]...], solantoida, giancach}>"  bắt đầu
+#   "taythuoctinh:<json {dieukiens: [[tên, giá trị]...], solantoida, giancach, is_hoangkim}>"  bắt đầu
 #   "huytaythuoctinh"                                                              dừng
 #   "docthuoctinh"                                                                 chỉ đọc món ô đầu (để chọn thuộc tính)
 # Trạng thái trả về giao diện ở info["_taythuoctinh"] (get_share).
@@ -30,6 +36,45 @@ THOIGIANCHOMOTA = 1.5
 SOLICHSU = 8
 # Số lần desc lại khi mô tả về là dòng rác (xem _docmon)
 SOLANDOCLAI = 4
+# Màu tên món = mã màu đầu dòng tên trong mô tả thô (như tactu_langlyson_xq.MAMAULAMKIM / MAMAUHOANGKIM)
+MAUTENMON = {"C": "Lam Kim", "Y": "Hoàng Kim", "p": "Tím"}
+HOANGKIM = "Hoàng Kim"
+# Khảm Tinh Thạch cho món +0 (nhánh Hoàng Kim). Không chỉ định đá thì chỉ dùng DAKHAMHOANGKIMs theo đúng thứ tự (người dùng
+# 2026-12-01: Mộc / Ám / Hoả / Thổ cấp 1, đều hợp ô vũ khí), không động tới đá cấp cao. So tên qua chuanhoaten (Hỏa/Hoả, Cấp/cấp).
+# Đá không giảm sau THOIGIANCHOKHAM giây = máy chủ không nhận (đá không hợp ô / món khoá) -> bỏ tên đá đó, thử tên kế; hết đá thì dừng
+DAKHAMHOANGKIMs = ("Mộc Tinh Thạch cấp 1", "Ám Tinh Thạch cấp 1", "Hoả Tinh Thạch cấp 1", "Thổ Tinh Thạch cấp 1")
+THOIGIANCHOKHAM = 3.
+
+
+def bocong(tenmon):
+    # "Anh Kiệt Quyền Nhẫn +3" -> "Anh Kiệt Quyền Nhẫn": số + đổi khi khảm / tái tạo rớt, không coi là đổi món
+    return re.sub(r"\s*\+\s*\d+\s*$", "", tenmon or "").strip()
+
+
+def doccong(tenmon):
+    # Số "+N" cuối tên món (do khảm Tinh Thạch), 0 nếu không có. KHÔNG đếm ★ (★ là Đoạn Thạch)
+    khop = re.search(r"\+\s*(\d+)\s*$", tenmon or "")
+    return int(khop.group(1)) if khop else 0
+
+
+def sapxeptinhthach(tens, mongmuons = DAKHAMHOANGKIMs):
+    # Tên thật trong túi (không trùng) khớp các tên mong muốn (so chuanhoaten), theo thứ tự mong muốn
+    theochuan = {}
+    for ten in tens:
+        if ten:
+            theochuan.setdefault(chuanhoaten(ten), ten)
+    ketqua = []
+    for ten in mongmuons:
+        that = theochuan.get(chuanhoaten(ten))
+        if that and that not in ketqua:
+            ketqua.append(that)
+    return ketqua
+
+
+def docmauten(motatho):
+    # Mô tả thô (giữ mã \x1b) -> "Lam Kim" / "Hoàng Kim" / "Tím" / "" theo mã màu đầu tiên ở dòng tên
+    khop = re.search(r"\x1b([a-zA-Z0-9])", (motatho or "").split("\n")[0])
+    return MAUTENMON.get(khop.group(1), "") if khop else ""
 
 
 def chuanhoaten(ten):
@@ -86,6 +131,17 @@ class TayThuocTinh:
         self._motatruoc = None
         self._solankhongdoi = 0
         self._lichsu = []
+        # Nhánh tái lên Hoàng Kim
+        self._is_hoangkim = False
+        self._is_dalenhoangkim = False
+        self._mau = ""
+        self._cong = 0
+        self._idmon = 0
+        self._tinhthach = ""
+        self._tinhthachhongs = set()
+        self._solankham = 0
+        # Tên Tinh Thạch có trong túi (đọc lúc bấm Đọc đồ / lúc khảm) cho ô chọn đá ở giao diện
+        self._tinhthachs = []
 
     # --- lệnh từ giao diện ---
     def batdau(self, cauhinh):
@@ -97,11 +153,19 @@ class TayThuocTinh:
                 continue
             if ten:
                 dieukiens.append((ten, giatri))
-        if not dieukiens:
+        is_hoangkim = bool(cauhinh.get("is_hoangkim"))
+        tinhthach = str(cauhinh.get("tinhthach") or "").strip()
+        if not dieukiens and not is_hoangkim:
             self._trangthai = "Chưa có điều kiện nào"
             return
         with self._khoa:
             self._dieukiens = dieukiens
+            self._is_hoangkim = is_hoangkim
+            self._is_dalenhoangkim = False
+            self._idmon = 0
+            self._tinhthach = tinhthach
+            self._tinhthachhongs = set()
+            self._solankham = 0
             try:
                 self._solantoida = max(0, int(float(cauhinh.get("solantoida") or 0)))
             except (TypeError, ValueError):
@@ -117,7 +181,9 @@ class TayThuocTinh:
             self._lichsu = []
             self._trangthai = "Đang bắt đầu..."
             self._is_chay = True
-        self.moitruong._inlog(f"[TẨY THUỘC TÍNH] Bắt đầu: {', '.join(f'{t} >= {g}' for t, g in dieukiens)}"
+        chuhk = f"tái lên Hoàng Kim (về +0 thì khảm {tinhthach or 'Tinh Thạch tự chọn'}); " if is_hoangkim else ""
+        self.moitruong._inlog(f"[TẨY THUỘC TÍNH] Bắt đầu: {chuhk}"
+                              f"{', '.join(f'{t} >= {g}' for t, g in dieukiens)}"
                               f"{f', tối đa {self._solantoida} lần' if self._solantoida else ''}")
 
     def huy(self, lydo = "Đã dừng"):
@@ -132,7 +198,8 @@ class TayThuocTinh:
     def get_share(self):
         return {"chay": self._is_chay, "solan": self._solan, "solantoida": self._solantoida, "tenmon": self._tenmon,
                 "thuoctinhs": list(self._thuoctinhs), "ketqua": list(self._ketqua), "trangthai": self._trangthai,
-                "lichsu": list(self._lichsu)}
+                "lichsu": list(self._lichsu), "mau": self._mau, "cong": self._cong, "is_hoangkim": self._is_hoangkim,
+                "solankham": self._solankham, "tinhthachs": list(self._tinhthachs)}
 
     # --- phía bot ---
     def _docmon(self):
@@ -152,6 +219,53 @@ class TayThuocTinh:
     def _capnhatmon(self, mota):
         self._tenmon, self._thuoctinhs = phantichthuoctinh(mota)
         _, self._ketqua = kiemtradieukien(self._thuoctinhs, self._dieukiens)
+        self._cong = doccong(self._tenmon)
+        # Màu tên chỉ có ở mô tả thô (get_motavatphamhanhtrang đã bỏ mã \x1b); _docmon vừa nạp nên đọc lại ô sẵn có là đủ
+        self._mau = docmauten(self.moitruong.get_motathovatphamhanhtrangcosan(VITRITAYTHUOCTINH))
+
+    def _dstentui(self):
+        try:
+            return self.moitruong.get_danhsachtenvatphamhanhtrang() or []
+        except Exception:
+            return []
+
+    def _demda(self, tenda):
+        mt = self.moitruong
+        return sum(max(1, mt.get_soluongvatphamhanhtrang(vitri) or 1)
+                   for vitri, ten in enumerate(self._dstentui()) if ten == tenda)
+
+    def _khamtinhthach(self, idmon):
+        # Món +0 (nhánh Hoàng Kim): khảm 1 viên Tinh Thạch bằng "mix3 0# <món># <đá>#". False = đã dừng hẳn
+        mt = self.moitruong
+        tens = self._dstentui()
+        self._tinhthachs = sapxeptinhthach(tens)
+        ungviens = sapxeptinhthach(tens, (self._tinhthach,)) if self._tinhthach else self._tinhthachs
+        ungviens = [ten for ten in ungviens if ten not in self._tinhthachhongs]
+        tenda = next((ten for ten in ungviens if self._demda(ten) > 0), "")
+        if not tenda:
+            hong = f" (máy chủ không nhận: {', '.join(sorted(self._tinhthachhongs))})" if self._tinhthachhongs else ""
+            self.huy(f"Dừng: hết {self._tinhthach or 'Tinh Thạch'} để khảm (đồ +0 không tái lên Hoàng Kim được){hong}")
+            return False
+        soda = self._demda(tenda)
+        idda = mt.action_timkiemvatphamhanhtrang(tenda)
+        if not idda:
+            return True
+        self._trangthai = f"{self._tenmon} đang +0: khảm {tenda} (còn {soda})"
+        mt.action_thucthicaulenh("mix3 0# {:x}# {:x}#".format(idmon, idda))
+        hetgio = time.time() + THOIGIANCHOKHAM
+        while time.time() < hetgio and self._demda(tenda) >= soda:
+            time.sleep(0.1)
+        if self._demda(tenda) >= soda:
+            # Đá không hợp ô này / món khoá: bỏ tên đá này, lượt sau thử tên kế
+            self._tinhthachhongs.add(tenda)
+            mt._inlog(f"[TẨY THUỘC TÍNH] Khảm {tenda} vào {self._tenmon}: đá không giảm sau {THOIGIANCHOKHAM:g}s, bỏ loại đá này")
+            return True
+        self._solankham += 1
+        # Mô tả đổi vì khảm, không tính vào đếm "tái tạo mà không đổi"
+        self._motatruoc = None
+        self._solankhongdoi = 0
+        mt._inlog(f"[TẨY THUỘC TÍNH] {self._tenmon} +0 -> khảm {tenda} (lần khảm thứ {self._solankham}, sau {self._solan} lần tái tạo)")
+        return True
 
     def _taitao(self, idnpc, idmon):
         # 1 lần tái tạo = 1 lệnh "talk <NPC># giaotrangbi.<món># 0", đúng lệnh client gửi khi bấm tay (log [LỆNH GAME] 1039,
@@ -174,6 +288,7 @@ class TayThuocTinh:
             else:
                 self._capnhatmon(mota)
                 self._trangthai = f"Đã đọc: {self._tenmon} ({len(self._thuoctinhs)} thuộc tính)"
+            self._tinhthachs = sapxeptinhthach(self._dstentui())
             return
         if not self._is_chay:
             return
@@ -183,15 +298,37 @@ class TayThuocTinh:
             self.huy("Dừng: ô đầu tiên hành trang trống hoặc không đọc được mô tả")
             return
         tenmontruoc = self._tenmon
+        idmon = mt.get_iddoituongvatphamhanhtrang(VITRITAYTHUOCTINH)
         self._capnhatmon(mota)
-        # Món ở ô đầu bị đổi (sắp xếp hành trang / tay người chơi) thì dừng, kẻo tẩy nhầm món khác
-        if tenmontruoc and self._tenmon != tenmontruoc:
+        # Món ở ô đầu bị đổi (sắp xếp hành trang / tay người chơi) thì dừng, kẻo tẩy nhầm món khác. So tên bỏ "+N" (khảm / tái tạo
+        # rớt về +0 đổi số +); cùng ID thì vẫn là món đó (phòng khi lên Hoàng Kim tên đổi)
+        if tenmontruoc and bocong(self._tenmon) != bocong(tenmontruoc) and idmon != self._idmon:
             self.huy(f"Dừng: món ô đầu đổi từ {tenmontruoc} sang {self._tenmon}")
             return
+        self._idmon = idmon
         is_dat, ketqua = kiemtradieukien(self._thuoctinhs, self._dieukiens)
         if self._motatruoc is not None:
             phan = ", ".join(f"{ten} {co if co is not None else '-'}" for ten, co, can, _ in ketqua)
+            if self._is_hoangkim:
+                phan = f"{self._mau or 'không rõ màu'} +{self._cong}" + (f", {phan}" if phan else "")
             self._lichsu = ([f"Lần {self._solan}: {phan}"] + self._lichsu)[:SOLICHSU]
+        if self._is_hoangkim and not self._is_dalenhoangkim:
+            if self._mau == HOANGKIM:
+                self._is_dalenhoangkim = True
+                mt._inlog(f"[TẨY THUỘC TÍNH] {self._tenmon} LÊN HOÀNG KIM sau {self._solan} lần tái tạo, {self._solankham} lần khảm Tinh Thạch")
+                if not self._dieukiens:
+                    self.huy(f"ĐẠT Hoàng Kim sau {self._solan} lần tái tạo, {self._solankham} lần khảm Tinh Thạch")
+                    return
+                # Còn điều kiện thuộc tính: tẩy tiếp như chế độ thường
+                self._motatruoc = None
+                self._solankhongdoi = 0
+            else:
+                # Chưa Hoàng Kim: bỏ qua điều kiện thuộc tính; +0 thì khảm Tinh Thạch trước, lượt sau desc lại
+                is_dat = False
+                if self._cong < 1:
+                    if self._khamtinhthach(idmon):
+                        time.sleep(0.3)
+                    return
         if is_dat:
             self.huy(f"ĐẠT sau {self._solan} lần: " + ", ".join(f"{ten} {co}" for ten, co, can, _ in ketqua))
             return
@@ -265,7 +402,12 @@ class NhomTayThuocTinh:
                                        "• Mỗi lần: desc món, chưa đạt TẤT CẢ điều kiện (thuộc tính ≥ giá trị) thì gửi lệnh tái tạo.\n"
                                        "• Tự dừng khi đạt, hết số lần, không thấy NPC, món ô đầu bị đổi, hoặc "
                                        f"{SOLANKHONGDOITOIDA} lần liền thuộc tính không đổi (hết tiền / nguyên liệu).\n"
-                                       "• Nên tắt Sắp xếp hành trang trong lúc tẩy.")
+                                       "• Nên tắt Sắp xếp hành trang trong lúc tẩy.\n"
+                                       "• Tái lên Hoàng Kim: món Lam Kim phải khảm Tinh Thạch (tên có +1 trở lên) mới có tỉ lệ lên Hoàng Kim; "
+                                       "tên mất +N thì bot tự khảm 1 viên Tinh Thạch rồi tái tạo tiếp, tên vàng là dừng. Có điều kiện thuộc tính "
+                                       "thì lên Hoàng Kim xong tẩy tiếp tới khi đạt.\n"
+                                       "• Ô Tinh Thạch để trống = lần lượt Mộc / Ám / Hoả / Thổ Tinh Thạch cấp 1 (không dùng đá cấp cao); "
+                                       "loại nào máy chủ không nhận (không hợp ô) thì bỏ, thử loại kế.")
         self.lbl_thuoctinh = ttk.Label(nhom, text = "", style = "Phu.TLabel")
         self.lbl_thuoctinh.grid(row = 1, column = 0, sticky = tk.W)
 
@@ -281,8 +423,16 @@ class NhomTayThuocTinh:
             self.cbo_tts.append(cbo)
             self.var_gts.append(var)
 
+        self.var_hoangkim = tk.BooleanVar(value = False)
+        hanghk = ttk.Frame(nhom)
+        hanghk.grid(row = 3, column = 0, sticky = tk.W, pady = (4, 0))
+        ttk.Checkbutton(hanghk, text = "Tái lên Hoàng Kim (về +0 thì tự khảm", variable = self.var_hoangkim).pack(side = tk.LEFT)
+        self.cbo_tinhthach = ttk.Combobox(hanghk, width = 22, values = [])
+        self.cbo_tinhthach.pack(side = tk.LEFT, padx = 4)
+        ttk.Label(hanghk, text = ")  trống = tự chọn").pack(side = tk.LEFT)
+
         hangnut = ttk.Frame(nhom)
-        hangnut.grid(row = 3, column = 0, sticky = tk.W, pady = (4, 0))
+        hangnut.grid(row = 4, column = 0, sticky = tk.W, pady = (4, 0))
         ttk.Label(hangnut, text = "Tối đa").pack(side = tk.LEFT)
         self.var_solan = tk.StringVar(value = "0")
         ttk.Entry(hangnut, textvariable = self.var_solan, width = 6).pack(side = tk.LEFT, padx = 4)
@@ -294,9 +444,9 @@ class NhomTayThuocTinh:
         ttk.Button(hangnut, text = "Dừng", command = lambda: self._guilenh("huytaythuoctinh")).pack(side = tk.LEFT, padx = (6, 0))
 
         self.lbl_trangthai = ttk.Label(nhom, text = "", justify = tk.LEFT)
-        self.lbl_trangthai.grid(row = 4, column = 0, sticky = tk.W, pady = (4, 0))
+        self.lbl_trangthai.grid(row = 5, column = 0, sticky = tk.W, pady = (4, 0))
         self.lbl_lichsu = ttk.Label(nhom, text = "", style = "Phu.TLabel", justify = tk.LEFT)
-        self.lbl_lichsu.grid(row = 5, column = 0, sticky = tk.W)
+        self.lbl_lichsu.grid(row = 6, column = 0, sticky = tk.W)
 
         self._thongbao = ""
         self._lucthongbao = 0.
@@ -330,11 +480,13 @@ class NhomTayThuocTinh:
             except ValueError:
                 self._bao(f"Giá trị của {ten} không phải số")
                 return
-        if not dieukiens:
-            self._bao("Nhập ít nhất 1 thuộc tính và giá trị mong muốn")
+        is_hoangkim = bool(self.var_hoangkim.get())
+        if not dieukiens and not is_hoangkim:
+            self._bao("Nhập ít nhất 1 thuộc tính và giá trị mong muốn, hoặc tích Tái lên Hoàng Kim")
             return
         cauhinh = {"dieukiens": dieukiens, "solantoida": self.var_solan.get().strip() or "0",
-                   "giancach": self.var_giancach.get().strip() or str(GIANCACHMACDINH)}
+                   "giancach": self.var_giancach.get().strip() or str(GIANCACHMACDINH), "is_hoangkim": is_hoangkim,
+                   "tinhthach": self.cbo_tinhthach.get().strip()}
         if self._guilenh("taythuoctinh:" + json.dumps(cauhinh, ensure_ascii = False)):
             self._bao("Đã gửi lệnh bắt đầu")
 
@@ -366,7 +518,13 @@ class NhomTayThuocTinh:
                 self.lbl_thuoctinh.configure(text = "")
                 self.lbl_lichsu.configure(text = "")
             else:
-                self.lbl_mon.configure(text = tt.get("tenmon") or "")
+                self.lbl_mon.configure(text = (tt.get("tenmon") or "") + (f"  [{tt['mau']}]" if tt.get("mau") else ""))
+                if tt.get("is_hoangkim") and tt.get("chay"):
+                    dong.append(f"Tái lên Hoàng Kim: hiện {tt.get('mau') or 'không rõ màu'} +{tt.get('cong') or 0}, "
+                                f"đã khảm {tt.get('solankham') or 0} viên Tinh Thạch")
+                tinhthachs = tt.get("tinhthachs") or []
+                if list(self.cbo_tinhthach.cget("values")) != tinhthachs:
+                    self.cbo_tinhthach.configure(values = tinhthachs)
                 thuoctinhs = tt.get("thuoctinhs") or []
                 self.lbl_thuoctinh.configure(text = "  ·  ".join(f"{ten} +{gt}" for ten, gt in thuoctinhs))
                 # Gợi ý tên thuộc tính theo món vừa đọc (giữ cả danh sách gợi ý sẵn)

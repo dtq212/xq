@@ -53,6 +53,42 @@ def _docphienbangame(duongdanexe):
         return ""
 
 
+# Lớp khu vực của bản đồ đọc từ file game, dùng chung mọi cửa sổ trong tiến trình: {(thư mục game, id bản đồ, rộng): (mã khu bytes, {mã: tên})
+# hoặc None nếu không đọc được}
+_LOPKHUVUC_CACHE = {}
+
+
+def _doclopkhuvuc(thumucgame, idbando, rong):
+    # map/<id 3 chữ số>.dat là gói TAD (dò 2026-11-29): "TAD." + int số mục + int cỡ file, từ byte 12 mỗi mục 12 byte (băm tên, vị trí,
+    # cỡ). Trong gói có mục "[area]" (GBK, dòng "<mã>=<tên khu>") và lớp khu vực 1 byte / ô, ô (x, y) ở y * rộng + x, 0 = không đi
+    # được (khớp lưới vật cản trong bộ nhớ). Gói còn lớp khác cùng cỡ (vd 080 có lớp 0..3) => chọn lớp có nhiều mã khác nhau nhất
+    khoa = (thumucgame, idbando, rong)
+    if khoa in _LOPKHUVUC_CACHE:
+        return _LOPKHUVUC_CACHE[khoa]
+    ketqua = None
+    try:
+        with open(os.path.join(thumucgame, "map", f"{int(idbando):03d}.dat"), "rb") as f:
+            dulieu = f.read()
+        if dulieu[:4] == b"TAD.":
+            somuc = struct.unpack_from("<i", dulieu, 4)[0]
+            mucs = [struct.unpack_from("<3I", dulieu, 12 + 12 * i) for i in range(somuc)]
+            tens = {}
+            for _, vitri, co in mucs:
+                if co and dulieu[vitri:vitri + 6] == b"[area]":
+                    for dong in dulieu[vitri:vitri + co].decode("gbk", "replace").splitlines():
+                        ma, _, ten = dong.partition("=")
+                        if ma.strip().isdigit():
+                            tens[int(ma)] = ten.strip()
+            lops = [dulieu[vitri:vitri + co] for _, vitri, co in mucs if co and co % rong == 0 and co // rong > 1]
+            lops = [lop for lop in lops if 2 < len(set(lop)) <= len(tens) + 1]
+            if tens and lops:
+                ketqua = (max(lops, key = lambda lop: len(set(lop))), tens)
+    except Exception as err:
+        print(f"[KHU VỰC] Không đọc được khu vực bản đồ {idbando}: {err}")
+    _LOPKHUVUC_CACHE[khoa] = ketqua
+    return ketqua
+
+
 def _docdemtranbaokho():
     try:
         with open(DUONGDANHANGTRANBAOKHO, "r", encoding = "utf-8") as f:
@@ -131,6 +167,13 @@ def tinh_is_huongmatvediem(x1, y1, huong, x2, y2, solechtoida = 1):
     lech = (huong - huongdukien) % 8
     return min(lech, 8 - lech) <= solechtoida
 
+
+# Kẹt tư thế chạy (_capnhatkettuthedichuyen): tư thế 2 mà toạ độ đứng một ô quá chừng này giây thì gỡ (đưa về đứng im). Bình thường
+# bước 1 ô ~0.25s. Log 2026-12-01 09:17:29-41 (347 + 342 cùng lúc, đang bật "Đội ngũ đi theo" của game): tư thế 2 đứng (158, 129)
+# 12s, client không gửi "go" nào, bot cứ "đứng 3s không bước sang được" chặn tạm ô rồi đổi đường => không đánh được quái cách 7-8 ô.
+# Gỡ xong vẫn kẹt lại thì chờ THOIGIANGOKETTUTHEDICHUYEN giây mới gỡ tiếp (kèm log chẩn đoán để dò cái gì giữ tư thế)
+THOIGIANKETTUTHEDICHUYEN = 1.5
+THOIGIANGOKETTUTHEDICHUYEN = 3.
 
 # action_dioochangtoidich: đi theo ô chừng này giây mà không gần đích hơn thì coi như kẹt, dùng tự động tìm đường của game
 THOIGIANKETDIOO = 8.
@@ -269,6 +312,8 @@ class MoiTruong:
         diachi_xq.khoitao(xqmodule.filename)
         # Phiên bản game (patch.ini, vd "2.01.10"): khoá đệm hàng Trân Bảo Khố dùng chung
         self.phienbangame = _docphienbangame(xqmodule.filename)
+        # Lớp khu vực của bản đồ hiện tại (_get_tenkhuvuc): (id bản đồ, (mã khu bytes, {mã: tên}), rộng), chỉ nhớ khi đọc được
+        self._demlopkhuvuc = (None, None, 0)
 
         kichthuoccuaso = win32gui.GetWindowRect(self.idcuaso)
         if not kichthuoccuaso:
@@ -362,6 +407,8 @@ class MoiTruong:
         # tắt cờ, lúc thấy dấu lần đầu (dấu quá THOIGIANDAUMENUNGAM thì bỏ, bot không đóng menu đó)
         self._comenungam = None
         self._daumenungam = None
+        # Tạm ngưng bot (Ctrl+W): không bật cờ ẩn ngầm menu, người dùng bấm tay menu bình thường (TacTu.thietlap_tatbot)
+        self.is_nhamenu = False
         self._hethanmenungam = 0.
         self._lucthaydaumenungam = 0.
         self._ovtableanhien_map = {}
@@ -383,6 +430,12 @@ class MoiTruong:
         self._thoidiemcathoatanh = 0.
         # (địa chỉ mục tiêu, số bay) chụp ở lượt _theodoidanhthuong trước: mốc so số bay của ô mới (số bay tới cùng lúc với ô = ô chiêu)
         self._sobaymuctieutruoc = (None, None)
+        # (địa chỉ, (giá trị, kiểu chữ, bộ đếm, bạo kích)) số bay đủ trường lượt trước của mục tiêu (_capnhatsobaynen tìm số mới)
+        self._sobaydaymuctieutruoc = (None, None)
+        # Nền số bay: SOSOBAYNEN số mất máu kiểu 0 mới nhất trên mục tiêu (_capnhatsobaynen), ngưỡng lọc ở _get_nguongsobaynen.
+        # Nền RIÊNG từng mục tiêu (người dùng 29/11: boss / quái thường / cấp khác nhau, người mạnh / yếu đều khác hẳn nhau, gộp chung
+        # hay theo nhóm đều bỏ nhầm đòn của mình): {id đối tượng: deque}, giữ tối đa SOMUCTIEUSOBAYNEN mục tiêu gần nhất
+        self._sobaynen_map = {}
         # Lúc mục tiêu hiện số bay mới gần nhất (_theodoidanhthuong so từng lượt); đợt Lạc Kích {gui, o}: lúc gửi gần nhất, lúc thấy ô
         # hoạt ảnh của chính Lạc Kích (ô sau số bay của nó là vung dư, THOIGIANVUNGDULACKICH)
         self._thoidiemsobaymoi = 0.
@@ -420,6 +473,9 @@ class MoiTruong:
         self._thoidiemsudungtancongvatlygannhat = 0.
         self._thoidiemthaotacnhomgannhat = 0.
         self._loimoinhom_map = {}  # id trưởng nhóm -> thời điểm nhận lời mời (action_ghiloimoinhom ghi)
+        # Hàm (ID người chơi) -> True thì không mời / không nhận nhóm với người đó (TacTu gán: một người trong chiến trường, một người ngoài,
+        # tactu_hoatdong_xq._is_chanlapnhomchientruong). None = không chặn
+        self.ham_chanlapnhom = None
         self._thoidiemphucsinhgannhat = 0.
         self._thoidiemdongcuasosauphucsinh = 0.
         self._thoidiemmaupkgannhat = 0.
@@ -442,6 +498,8 @@ class MoiTruong:
         self._is_datrungchieu = False
         self._thoidiemtuthenhanvatdungimcomuctieugannhat = 0.
         self._thoidiemtuthenhanvatkhongdichuyengannhat = 0.
+        # Kẹt tư thế chạy tại chỗ: [toạ độ, lúc bắt đầu đứng ô này với tư thế 2, lúc gỡ gần nhất, số lần đã gỡ] (_capnhatkettuthedichuyen)
+        self._kettuthedichuyen = None
         # Theo từng bảo thú (Mao Sơn có thể có nhiều bảo thú triệu hồi cùng lúc, dùng chung một mốc thì con sau bị chặn lệnh)
         self._thoidiemralenhbaothutancong_map = {}
         self._thoidiemralenhbaothutheosau_map = {}
@@ -466,6 +524,11 @@ class MoiTruong:
         self._dichclicknguoichoi = None
 
         self._soluonghieuungnhanvattruocdo_map = {}
+        self._thoidiemlogbanghieuungday = 0.
+        # Buff đã xoá khỏi bảng client (action_donbanghieuungday): {mã: (có lợi, thời gian tối đa, mốc kết thúc)} của nhân vật ở địa chỉ
+        self._hieuungdaxoa_map = {}
+        self._diachihieuungdaxoa = None
+        self._diachixoahieuung = None
         self._thoidiemsoluonghieuungbangkhonggannhat_map = {}
         # {vị trí trong bảng hiệu ứng của game: id hiệu ứng} (bảng tĩnh trong xq.exe, đọc 1 lần là đủ)
         self._idhieuungtheovitri_map = {}
@@ -626,8 +689,11 @@ class MoiTruong:
         # True khi đang sắp xếp kho (tactu_catkho_xq): ngưng desc lấy nhãn ô. Lúc xếp, mỗi lần mở lại rương tên ô đổi => desc 2 lệnh/s chen
         # giữa các lệnh pawn (log 364 2026-11-24 22:35), mà máy chủ chỉ nhận ~1 lệnh/s nên ~15-20% lệnh "pawn &" bị bỏ
         self._is_tamdungdescnhan = False
-        # Lần "desc <ô - 95>" gần nhất theo ô trang bị đang mặc (nhãn độ bền ở bảng Nhân Vật): ô -> (id, thời điểm)
-        self._lucdescnhantrangbi = {}
+        # Bộ đệm độ bền đồ đang mặc dùng chung (action_yeucaudobentrangbi / get_dobentrangbi):
+        # ô -> (id món, (độ bền, tối đa) hoặc None, mô tả bỏ mã màu, mốc tươi = lúc gửi desc sinh ra mô tả đó, 0 nếu không rõ)
+        self._dobentrangbis = {}
+        # Lần "desc <ô - 95>" gần nhất của bot theo ô trang bị: ô -> (id món, thời điểm)
+        self._lucdesctrangbis = {}
 
         # Hook dò lệnh game tự gửi (action_thietlaphooklenhgame): bộ đệm vòng, đã đọc tới đâu, lệnh bot vừa gửi (để không log trùng)
         self._diachibodemlenhgame = False
@@ -987,7 +1053,7 @@ class MoiTruong:
 
     def _danhdaulenhmomenu(self, caulenh):
         # Lệnh bot sắp gửi mở menu hội thoại (CAULENHMOMENUs): bật cờ ẩn menu ngầm tới THOIGIANMENUNGAM giây sau lệnh cuối
-        if not self._comenungam or not caulenh.startswith(CAULENHMOMENUs):
+        if not self._comenungam or not caulenh.startswith(CAULENHMOMENUs) or self.is_nhamenu:
             return
         self._hethanmenungam = time.time() + THOIGIANMENUNGAM
         # Hội thoại còn tiếp: tính lại hạn dấu menu ngầm từ lần thấy sau
@@ -999,6 +1065,16 @@ class MoiTruong:
         hendo = threading.Timer(THOIGIANMENUNGAM + 0.1, self._tatmenungamkhihethan)
         hendo.daemon = True
         hendo.start()
+
+    def action_nhamenungam(self):
+        # Nhả chặn menu ngay: tắt cờ ẩn ngầm của hook, xoá dấu "menu đang mở ngầm" (menu người dùng mở sẽ hiện bình thường)
+        self._hethanmenungam = 0.
+        if self._comenungam:
+            try:
+                write_bytes(self.tientrinh, self._comenungam, b"\0", 1)
+            except Exception:
+                pass
+        self._xoadaumenungam()
 
     def _tatmenungamkhihethan(self):
         # Hẹn giờ của _danhdaulenhmomenu: chỉ tắt cờ khi không có lệnh mở menu nào mới hơn
@@ -1340,6 +1416,8 @@ class MoiTruong:
             return False
         if not idnguoichoi:
             return False
+        if self.ham_chanlapnhom and self.ham_chanlapnhom(idnguoichoi):
+            return False
         self._thoidiemthaotacnhomgannhat = time.time()
         caulenh = "team + {}".format(idnguoichoi)
         return self.action_thucthicaulenh(caulenh)
@@ -1396,6 +1474,10 @@ class MoiTruong:
         if not idtruongnhoms:
             return False
         self.action_ghiloimoinhom()
+        if self.ham_chanlapnhom:
+            idtruongnhoms = [i for i in idtruongnhoms if not self.ham_chanlapnhom(i)]
+            if not idtruongnhoms:
+                return False
         # Lời mời quá 60s coi như hết hạn
         self._loimoinhom_map = {id: t for id, t in self._loimoinhom_map.items() if time.time() - t < 60}
         for idnguoichoitruongnhom in idtruongnhoms:
@@ -2188,6 +2270,95 @@ class MoiTruong:
             self._inlog("[CHẶN CRASH] đã vá chỗ vẽ tile nền (bỏ qua khung tile NULL)")
         return ketqua
 
+    def action_thietlaphookthemhieuung(self):
+        # Chừa chỗ trong bảng 20 ô hiệu ứng (xem SOLUONGHIEUUNGNHANVATTOIDA). action_donbanghieuungday chỉ xoá sau khi đã thêm, mà
+        # "Làm mới trạng thái" (người dùng báo 2026-11-29) làm máy chủ gửi lại cả bảng trong 1 gói: máy chủ giữ > 20 buff thì client
+        # nhận 20 cái đầu rồi bỏ phần còn lại trước khi bot kịp dọn. Vá ngay chỗ so "đầy 20" ở cả 3 chỗ thêm hiệu ứng mới:
+        # - bảng của mình đã >= NGUONGDONBANGHIEUUNG ô mà hiệu ứng thuộc HIEUUNGBOKHIDAYs => không thêm (bỏ qua như lúc đầy)
+        # - gói nhiều hiệu ứng (VA_THEMHIEUUNGGOI, mọi đối tượng) đầy 20: game thoát luôn cả hàm, bỏ cả việc cập nhật thời gian các
+        #   hiệu ứng ĐÃ có phía sau trong gói => giờ chỉ bỏ hiệu ứng đó, chạy tiếp vòng (xq+0x53D1)
+        # Mỗi lần chạy bot cấp vùng mới (ngưỡng + danh sách mã ở +0, kịch bản ở +0x80 / +0x100 / +0x180), chỗ đã vá thì trỏ sang
+        # (tên hằng, mã gốc, thanh ghi đối tượng, thanh ghi vị trí hiệu ứng, vị trí đầu rel32 của je, độ lệch "bỏ qua" cố định hoặc None)
+        dschovas = [
+            ("VA_THEMHIEUUNGGOI", "83 F9 14 0F 84", "ebx", "edi", 5, 0xB3),
+            ("VA_THEMHIEUUNGMINH1", "83 F8 14 0F 84", "ecx", "esi", 5, None),
+            ("VA_THEMHIEUUNGMINH2", "83 B9 E8 2E 00 00 14 0F 84", "ecx", "esi", 9, None),
+        ]
+        try:
+            vung = self.tientrinh.allocate(0x200)
+        except Exception:
+            return False
+        mas = [m for m, _ in HIEUUNGBOKHIDAYs][:31]
+        write_bytes(self.tientrinh, vung, struct.pack("<i%dIi" % len(mas), NGUONGDONBANGHIEUUNG, *mas, 0), 8 + 4 * len(mas))
+        ketqua = True
+        for k, (tenhang, magoc, thanhghidt, thanhghivt, vitrirel, lechboqua) in enumerate(dschovas):
+            diachihook = self.diachixq + getattr(DC, tenhang)
+            sobyte = vitrirel + 4
+            try:
+                mahook = read_bytes(self.tientrinh, diachihook, sobyte)
+                if mahook[0] == 0xE9:
+                    # Đã vá từ lần chạy bot trước: đích je gốc lưu ở kịch bản cũ + 0x7C
+                    dichje = read_int(self.tientrinh, diachihook + 5 + struct.unpack("<i", mahook[1:5])[0] + 0x7C)
+                elif mahook[:vitrirel] == bytes.fromhex(magoc):
+                    dichje = diachihook + sobyte + struct.unpack("<i", mahook[vitrirel:sobyte])[0]
+                else:
+                    self._inlog(f"[HIỆU ỨNG] chỗ thêm hiệu ứng {tenhang} không như dự kiến: {mahook.hex(' ')}")
+                    ketqua = False
+                    continue
+            except Exception:
+                ketqua = False
+                continue
+            boqua = diachihook + lechboqua if lechboqua is not None else dichje
+            tiep = diachihook + sobyte
+            kichban = vung + 0x80 * (k + 1)
+            asm_script = f"""
+                push eax
+                mov eax, dword ptr [{thanhghidt} + 0x2EE8]
+                cmp eax, 0x14
+                jge boqua
+                cmp eax, dword ptr [{hex(vung)}]
+                jl tiep
+                cmp {thanhghidt}, dword ptr [{hex(self.diachixq + DC.NHANVAT)}]
+                jne tiep
+                mov eax, dword ptr [{thanhghivt} * 4 + {hex(self.diachixq + DC.BANGHIEUUNG)}]
+                push esi
+                mov esi, {hex(vung + 4)}
+            lap:
+                cmp dword ptr [esi], 0
+                je khong
+                cmp eax, dword ptr [esi]
+                je co
+                add esi, 4
+                jmp lap
+            co:
+                pop esi
+            boqua:
+                pop eax
+                push {hex(boqua)}
+                ret
+            khong:
+                pop esi
+            tiep:
+                pop eax
+                push {hex(tiep)}
+                ret
+            """
+            encoding, _ = asm_x86(asm_script)
+            if not encoding or len(encoding) > 0x7C:
+                ketqua = False
+                continue
+            write_bytes(self.tientrinh, kichban, bytes(encoding), len(encoding))
+            # Đích je gốc lưu ở kịch bản + 0x7C cho lần chạy bot sau (chỗ vá lúc đó đã là E9)
+            write_int(self.tientrinh, kichban + 0x7C, dichje)
+            if mahook[0] == 0xE9:
+                write_bytes(self.tientrinh, diachihook + 1, struct.pack("<i", kichban - (diachihook + 5)), 4)
+            else:
+                write_bytes(self.tientrinh, diachihook, b"\xE9" + struct.pack("<i", kichban - (diachihook + 5)) + b"\x90" * (sobyte - 5), sobyte)
+        if ketqua:
+            self._inlog("[HIỆU ỨNG] đã vá 3 chỗ thêm hiệu ứng: bảng của mình >= {} ô thì không nhận {}; gói nhiều hiệu ứng đầy 20 chỉ bỏ "
+                        "hiệu ứng đó, không bỏ cả gói".format(NGUONGDONBANGHIEUUNG, ", ".join(ten for _, ten in HIEUUNGBOKHIDAYs)))
+        return ketqua
+
     def action_thietlaphookvecuaso(self):
         # Chặn crash xq+0x4B2B0 (Kng 359 ngày 13/11 lúc 00:29:35, dump C:\CrashDumps\XQ.exe.910616.dmp; 2s sau "tallk 17ba# welcome.301"
         # phù Tân Thủ Tiên Cô ở Vô Định Hà 1). Vòng vẽ cửa sổ giao diện duyệt mảng con trỏ [THONGTINGAME]+0xADFC78 (số lượng +0xADFD40),
@@ -2635,6 +2806,33 @@ class MoiTruong:
             self._inlog("[ẨN PHÂN THÂN] đã vá đầu hàm vẽ đối tượng (bỏ đối tượng lớp 0x40 theo cờ hiển thị)")
         return ok
 
+    def action_thietlaphookveanthan(self):
+        # Hiện mờ người chơi khác đang ẩn thân, như lúc chính mình ẩn thân (cờ "anthan" = 0, xem hangso COHIENTHI_VITRI).
+        #  - Vòng vẽ đối tượng (HOOK_VENGUOIANTHAN, xq+0x9D569): "mov al,[ecx+0x162D]; test al,al; je vẽ; cmp ecx,[mình]; jne bỏ".
+        #    Cờ = 0 thì coi al = 0 => luôn vẽ; hàm vẽ xq+0x14200 tự đọc +0x162D nên vẽ thân mờ (nhánh xq+0x15270).
+        #  - Vẽ tên (HOOK_VETENANTHAN, xq+0x9CC22): "mov cl,[edi+0x162D]; test cl,cl; jne bỏ tên" => cờ = 0 thì coi cl = 0.
+        # Lệnh gốc ghi đè: mov r8,[r32+0x162D] (6) + test (2) = 8 byte; jcc ngay sau dùng cờ của test nên test phải nằm cuối kịch bản
+        coanthan = self._get_diachicohienthi() + COHIENTHI_VITRI["anthan"]
+
+        def taoasm(tenhang, thanhghi, coso):
+            hook = self.diachixq + getattr(DC, tenhang)
+            return f"""
+            mov {thanhghi}, byte ptr [{coso} + 0x162D]
+            cmp byte ptr [{coanthan}], 0
+            jne giu
+            xor {thanhghi}, {thanhghi}
+        giu:
+            test {thanhghi}, {thanhghi}
+            push {hook + 8}
+            ret
+            """
+
+        ok1 = self._vahook("HOOK_VENGUOIANTHAN", "8A 81 2D 16 00 00 84 C0", taoasm("HOOK_VENGUOIANTHAN", "al", "ecx"), "HIỆN ẨN THÂN")
+        ok2 = self._vahook("HOOK_VETENANTHAN", "8A 8F 2D 16 00 00 84 C9", taoasm("HOOK_VETENANTHAN", "cl", "edi"), "HIỆN ẨN THÂN")
+        if ok1 or ok2:
+            self._inlog(f"[HIỆN ẨN THÂN] đã vá vẽ người chơi ẩn thân (thân {ok1}, tên {ok2})")
+        return ok1 and ok2
+
     def _get_diachicohienthi(self):
         # Khối 16 byte trong game, mỗi cờ 1 byte (COHIENTHI_VITRI), khác 0 = ẩn. Cấp 1 lần mỗi lần bot chạy (không giải phóng: kịch bản
         # hook còn đọc sau khi bot tắt); hook của lần chạy trước khác kịch bản mới nên được trỏ lại sang khối mới
@@ -2897,6 +3095,30 @@ class MoiTruong:
         else:
             write_bytes(self.tientrinh, diachihook, b"\xE9" + struct.pack("<i", kichban - (diachihook + 5)) + b"\x90" * 3, 8)
         return True
+
+    def action_thietlaphookveiconphimtat(self):
+        # Thanh phím tắt (hàm vẽ xq+0x75920, this = TG+0xADFE8C): ô loại 3 = chức năng (bảng [TG+TG_KYNANG]+0x103DC8, mỗi ô 0x224:
+        # +0 mã chức năng, +4 chỉ số icon). Game lấy sprite icon = BANGICONCHUCNANG[chỉ số] rồi gọi vẽ với sprite+0x14, không kiểm 0.
+        # Lầy 1451 ngày 2026-11-30 lúc 09:11:05 (C:\CrashDumps\xq.exe.1250408.dmp) văng engine.dll+0x424D (đọc [0x14]) 4s sau khi thả
+        # Độn Giáp Trận: ô phím tắt 21 trỏ chức năng 16 là ô rỗng (mã 0, icon 42), icon 42 chưa nạp nên bảng = 0.
+        # Vá: sprite < 0x10000 thì bỏ vẽ ô đó, nhảy tới cuối thân vòng (xq+0x75FBF, cùng đích nhánh "chỉ số <= 0" của game; lúc này
+        # chưa push gì nên ngăn xếp cân). Mất icon ô đó 1 khung hình, không ảnh hưởng gì khác.
+        hook = self.diachixq + DC.HOOK_VEICONPHIMTAT
+        bang = self.diachixq + DC.BANGICONCHUCNANG
+        asm = f"""
+            mov eax, dword ptr [eax*4 + {bang}]
+            cmp eax, 0x10000
+            jb boqua
+            push {hook + 7}
+            ret
+        boqua:
+            push {hook + 0x47D}
+            ret
+        """
+        ok = self._vahook("HOOK_VEICONPHIMTAT", "8B 04 85 " + struct.pack("<I", bang).hex(" "), asm, "CHẶN CRASH")
+        if ok:
+            self._inlog("[CHẶN CRASH] đã vá chỗ vẽ icon chức năng trên thanh phím tắt (icon chưa nạp thì bỏ vẽ)")
+        return ok
 
     # Hàm dò nhị phân trong bảng chỉ mục một gói tài nguyên của engine.dll (thiscall, ret 4; ecx = gói ở 0x1004E5E8 + i*16:
     # +0 handle file, +4 bảng chỉ mục (mỗi ô 12 byte, khoá ở +0), +0xC số ô) và 15 byte đầu để đối chiếu trước khi vá
@@ -3399,6 +3621,15 @@ class MoiTruong:
             self.set_is_danghiencuasotuychon(False)
         self._ancuasotranbaokho()
 
+    def get_is_hienketquachientruong(self):
+        # Bảng "Kết quả chiến trường" (menu/bflist.dat, [TG + TG_KETQUACHIENTRUONG] + 0x34) đang hiện = trận đã kết thúc, chờ rời
+        tg = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+        x = read_int(self.tientrinh, tg + DC.TG_KETQUACHIENTRUONG) if tg else 0
+        return bool(x) and read_boolean(self.tientrinh, x + 0x34)
+
+    # Không có hàm đóng bảng Kết quả chiến trường: đóng bảng (vtable[1](0), xq+0x40F1D0) tự gửi "desc changping leave" = rời trận, mà
+    # game tự đưa ra sau trận => bot không bao giờ đóng bảng / gửi rời (người dùng 2026-12-01)
+
     def _ancuasotranbaokho(self):
         # Ẩn cửa sổ Trân Bảo Khố nếu đang hiện (TG_TRANBAOKHO + 0x34). Chỉ ẩn phía client, máy chủ vẫn nhận "buyitem <tab> <ô> <n>"
         tg = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
@@ -3572,6 +3803,59 @@ class MoiTruong:
     def _get_idbandohientai(self):
         x = read_int(self.tientrinh, self.diachixq + DC.KHOIDIEUKHIEN)
         return read_int(self.tientrinh, x + DC.KDK_BANDO) if x else False
+
+    def _get_tenkhuvuc(self, x, y):
+        # Tên khu (GBK, mục "[area]") của ô (x, y) bản đồ hiện tại theo lớp khu vực trong map/<id>.dat của game (_doclopkhuvuc), None
+        # nếu không đọc được. Ô mã 0 (mép tường / cổng) thì xét 8 ô quanh. Lớp nhớ theo bản đồ (hàm này gọi cho từng đối tượng)
+        # TODO Niết Bàn: mới đo trên file bản Aegis; Niết Bàn chưa kiểm map/<id>.dat có cùng định dạng / tên khu không (sai thì chỉ
+        # coi như ngoài khu: gặp GM vẫn ngưng, trong thành vẫn chọn mục tiêu như cũ)
+        idbando = self.get_idbandohientai()
+        idbandonho, lop, rong = self._demlopkhuvuc
+        if idbandonho != idbando:
+            thongtingame = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+            if not thongtingame:
+                return None
+            rong, cao = struct.unpack("<ii", read_bytes(self.tientrinh, thongtingame + OFFSET_KICHTHUOCBANDO, 8))
+            if not (0 < rong <= SOCOTLUOIVATCAN and 0 < cao <= SOCOTLUOIVATCAN):
+                return None
+            lop = _doclopkhuvuc(os.path.dirname(self.gamemodule.filename), idbando, rong)
+            if not lop:
+                return None
+            self._demlopkhuvuc = (idbando, lop, rong)
+        makhuvuc, tens = lop
+        x, y = int(x), int(y)
+        for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            vitri = (y + dy) * rong + x + dx
+            if 0 <= x + dx < rong and 0 <= vitri < len(makhuvuc) and makhuvuc[vitri]:
+                return tens.get(makhuvuc[vitri])
+        return None
+
+    def get_is_trongkhuvucantoan(self):
+        # Đang đứng trong khu an toàn (KHUVUCANTOAN_MAP: thành 7 nước, khu nhà môn phái): gặp GM / người lạ không tạm ngưng
+        tenkhus = KHUVUCANTOAN_MAP.get(self.get_idbandohientai())
+        return bool(tenkhus) and self._get_tenkhuvuc(*self.get_toado()) in tenkhus
+
+    def get_is_trongthanhquocgia(self, x = None, y = None):
+        # Ô (x, y) (mặc định chỗ mình đứng) nằm trong thành của nước (KHUVUCTHANHQUOCGIA_MAP): trong thành không tấn công được ai,
+        # kể cả quái; kỹ năng (buff...) thì vẫn dùng được (người dùng 2026-11-30)
+        tenthanh = KHUVUCTHANHQUOCGIA_MAP.get(self.get_idbandohientai())
+        if not tenthanh:
+            return False
+        if x is None:
+            x, y = self.get_toado()
+        return self._get_tenkhuvuc(x, y) == tenthanh
+
+    def get_is_trongnoithanh(self, x = None, y = None):
+        # Như get_is_trongthanhquocgia nhưng tính cả khu con lọt trong thành (KHUVUCNOITHANH_MAP: Vương Phủ, Thị Tập, Hoàng Thành...):
+        # chỉ dùng cho luật không buff trong thành (người dùng 2026-12-01)
+        idbando = self.get_idbandohientai()
+        tenthanh = KHUVUCTHANHQUOCGIA_MAP.get(idbando)
+        if not tenthanh:
+            return False
+        if x is None:
+            x, y = self.get_toado()
+        tenkhu = self._get_tenkhuvuc(x, y)
+        return tenkhu == tenthanh or tenkhu in KHUVUCNOITHANH_MAP.get(idbando, ())
 
     def get_tenbandogame(self):
         # Tên bản đồ game đang hiện (khối điều khiển +0x2C, chuỗi 20 byte nên tên dài bị cắt, vd "Phó Bản Phong Y"), "" nếu chưa đọc được
@@ -3758,12 +4042,14 @@ class MoiTruong:
         return read_int(self.tientrinh, x + 0x1E4 + 0x6C * (sothutu - 1))
 
     def get_vitritruyna(self):
-        # Vị trí đối thủ nhiệm vụ máy chủ trả khi dùng Công Văn Truy Nã (chấm vàng trên bản đồ): khối điều khiển + 0x334, mỗi ô 12 byte
-        # (id đối tượng, x, y), ô trống id -1. Chỉ đổi khi dùng công văn, không tự cập nhật theo đối thủ (đo 2026-10-31). -> [(id, x, y)]
+        # Vị trí đối thủ nhiệm vụ máy chủ trả khi dùng Công Văn Truy Nã (chấm vàng trên bản đồ): khối điều khiển + 0x340, mỗi ô 12 byte
+        # (id đối tượng, x, y), ô trống id 0 / -1. Chỉ đổi khi dùng công văn, không tự cập nhật theo đối thủ (đo 2026-10-31). -> [(id, x, y)]
+        # KHÔNG đọc từ +0x334: +0x334/+0x338/+0x33C là chỉ số bảo thú trên thanh lệnh / số bảo thú / chỉ số đã vẽ (đo 359 2026-11-29:
+        # +0x334 = (1, 2, 1) khi có 2 bảo thú, bot ra chấm giả (2, 1) ở Tề Quốc; bảng thật ở +0x340 = (1661010, 287, 130))
         x = read_int(self.tientrinh, self.diachixq + DC.KHOIDIEUKHIEN)
         if not x:
             return []
-        so = struct.unpack("<15i", read_bytes(self.tientrinh, x + 0x334, 60))
+        so = struct.unpack("<15i", read_bytes(self.tientrinh, x + 0x340, 60))
         return [(so[k], so[k + 1], so[k + 2]) for k in range(0, 15, 3) if so[k] > 0 and so[k + 1] > 0 and so[k + 2] > 0]
 
     def get_phantramsinhlucconlaidoituongbaothukynangtrieuhoi(self, sothutu = 1):
@@ -4089,32 +4375,73 @@ class MoiTruong:
                 mota = self._chomotavatphamhanhtrang(x, idvitri, thoigianchotoida)
         return mota
 
-    def action_truyvandobentrangbi(self):
-        # Xoá mô tả cũ (độ bền trong đó không tự cập nhật) rồi desc lại các món sửa được đang mặc; trả về số lệnh desc đã gửi.
-        # Không chờ: máy chủ trả mô tả sau đó, đọc bằng get_dobentrangbisuaduocs
+    def _docdobentrangbi(self, vitri, iddoituong = None):
+        # Đọc mô tả có sẵn của ô trang bị vào bộ đệm _dobentrangbis (chỉ khi dòng đầu là tên món đang mặc), trả mục bộ đệm
+        # (id, độ bền, mô tả, mốc tươi) của món đang mặc, None nếu chưa có. Mô tả bị client xoá sau ~10s / bị desc xoá thì bộ đệm
+        # vẫn giữ số cũ. Mốc tươi = lúc bot gửi desc ô này (desc xoá mô tả trước khi gửi => mô tả thấy sau đó là máy chủ trả sau mốc)
+        iddoituong = iddoituong or self.get_iddoituongvatphamhanhtrang(vitri)
+        if not iddoituong:
+            self._dobentrangbis.pop(vitri, None)
+            return None
+        mota = re.sub(r'\x1b[a-zA-Z0-9]', '', self.get_motavatphamhanhtrangcosan(vitri) or "").strip()
+        ten = self.get_tentrangbi(vitri)
+        cu = self._dobentrangbis.get(vitri)
+        if mota and ten and ten in mota.split("\n")[0]:
+            idgui, lucgui = self._lucdesctrangbis.get(vitri, (None, 0.))
+            luc = lucgui if idgui == iddoituong else 0.
+            if not cu or cu[0] != iddoituong or cu[3] <= luc:
+                cu = (iddoituong, self.get_dobenmota(mota), mota, luc)
+                self._dobentrangbis[vitri] = cu
+        return cu if cu and cu[0] == iddoituong else None
+
+    def _is_candesctrangbi(self, vitri, iddoituong, tuoitoida):
+        # Ô trang bị cần desc lại: số trong bộ đệm cũ hơn tuoitoida giây, và không vừa desc (chưa quá THOIGIANCHODESCTRANGBI chờ trả lời)
+        thoidiemhientai = time.time()
+        kq = self._docdobentrangbi(vitri, iddoituong)
+        if kq and thoidiemhientai - kq[3] < tuoitoida:
+            return False
+        idgui, lucgui = self._lucdesctrangbis.get(vitri, (None, 0.))
+        return idgui != iddoituong or thoidiemhientai - lucgui >= min(tuoitoida, THOIGIANCHODESCTRANGBI)
+
+    def action_yeucaudobentrangbi(self, vitris, tuoitoida):
+        # Bộ đệm độ bền đồ đang mặc dùng chung: ô nào trong vitris cần desc lại (_is_candesctrangbi) thì xoá mô tả cũ rồi
+        # "desc <ô - 95>" độ ưu tiên thấp, không chờ. Đọc kết quả bằng get_dobentrangbi / get_dobentrangbisuaduocs. Trả số lệnh đã gửi
         x = self.get_diachicosothongtinvatphamhanhtrang()
         if not x:
             return 0
         soluong = 0
-        for vitri in VITRITRANGBISUADUOCs:
-            if not self.get_iddoituongvatphamhanhtrang(vitri):
+        for vitri in vitris:
+            iddoituong = self.get_iddoituongvatphamhanhtrang(vitri)
+            if not iddoituong or not self._is_candesctrangbi(vitri, iddoituong, tuoitoida):
                 continue
             write_bytes(self.tientrinh, x + vitri * DC.HT_KICHTHUOCMOTA + DC.HT_MOTA, b"\x00", 1)
             if self.action_thucthicaulenh("desc {}".format(vitri - VITRITRANGBIDAUTIEN + 1), douutien = DOUUTIEN_THAP):
+                self._lucdesctrangbis[vitri] = (iddoituong, time.time())
                 soluong += 1
         return soluong
 
-    def get_dobentrangbisuaduocs(self):
-        # {ô trang bị: (độ bền hiện tại, tối đa)} cho các món sửa được đang mặc, None nếu mô tả chưa nạp / không đọc được độ bền
-        x = self.get_diachicosothongtinvatphamhanhtrang()
-        if not x:
-            return {}
+    def get_dobentrangbi(self, vitri, tuoitoida = None):
+        # Mục bộ đệm (id, (độ bền, tối đa) hoặc None, mô tả, mốc tươi) của món đang mặc ở ô vitri; None nếu chưa có hoặc cũ hơn tuoitoida
+        kq = self._docdobentrangbi(vitri)
+        if not kq or (tuoitoida is not None and time.time() - kq[3] >= tuoitoida):
+            return None
+        return kq
+
+    def get_dobentrangbisuaduocs(self, tuoitoida = None):
+        # {ô trang bị: (độ bền hiện tại, tối đa)} cho các món sửa được đang mặc, None nếu chưa có số (đủ mới) / không có độ bền
         dobens = {}
         for vitri in VITRITRANGBISUADUOCs:
             if not self.get_iddoituongvatphamhanhtrang(vitri):
                 continue
-            dobens[vitri] = self.get_dobenmota(read_string(self.tientrinh, x + vitri * DC.HT_KICHTHUOCMOTA + DC.HT_MOTA, 1024))
+            kq = self.get_dobentrangbi(vitri, tuoitoida)
+            dobens[vitri] = kq[1] if kq else None
         return dobens
+
+    def _lamcudobentrangbi(self):
+        # Vừa gửi sửa đồ: số trong bộ đệm coi như cũ (vẫn giữ cho nhãn ô) để lần hỏi sau desc lại ngay
+        for vitri, kq in list(self._dobentrangbis.items()):
+            self._dobentrangbis[vitri] = kq[:3] + (0.,)
+        self._lucdesctrangbis.clear()
 
     @staticmethod
     def get_dobenmota(mota):
@@ -4128,15 +4455,6 @@ class MoiTruong:
         # Dòng chỉ số "Khí Huyết: +200" không khớp vì không có "x / y"
         khop = re.search(r"Khí\s*Huyết\s*[:：]\s*(\d+)\s*/\s*(\d+)", unicodedata.normalize("NFC", mota or ""), re.IGNORECASE)
         return (int(khop.group(1)), int(khop.group(2))) if khop else None
-
-    def action_truyvanmotatrangbi(self, vitri):
-        # Xoá mô tả cũ của ô trang bị (độ bền trong đó không tự cập nhật) rồi "desc <ô>" độ ưu tiên thấp, không chờ:
-        # máy chủ trả sau đó, đọc bằng get_motavatphamhanhtrangcosan
-        x = self.get_diachicosothongtinvatphamhanhtrang()
-        if not x or not self.get_iddoituongvatphamhanhtrang(vitri):
-            return False
-        write_bytes(self.tientrinh, x + vitri * DC.HT_KICHTHUOCMOTA + DC.HT_MOTA, b"\x00", 1)
-        return self.action_thucthicaulenh("desc {}".format(vitri - VITRITRANGBIDAUTIEN + 1), douutien = DOUUTIEN_THAP)
 
     def get_motavatphamhanhtrang_raw(self, idvitri):
         x = self.get_diachicosothongtinvatphamhanhtrang()
@@ -4230,6 +4548,78 @@ class MoiTruong:
     def action_dongvongquayso(self):
         self._goivtableanhien(DC.TG_VONGQUAYSO, False)
 
+    def get_cuasobaohop(self):
+        # Trạng thái cửa sổ mở Bảo Hộp [TG + DC.TG_BAOHOP] (hình hộp giữa màn hình và vòng quay là CÙNG 1 cửa sổ), None nếu chưa tạo.
+        # Dịch ngược 2026-11-30 (Aegis): gói máy chủ xử lý ở xq+0x103E90, byte đầu là loại gói:
+        #   0 ẩn; 1 hiện, +0xD4 = chế độ (byte kế - 1; 3 = vòng quay, khác = hình hộp chờ chìa), +0x4AC = id hộp, xoá +0x4CA;
+        #   2 thêm 1 ô vòng quay (8 ô từ +0x1860, 0x21C byte/ô); 3 mô tả ô; 4 bắt đầu quay (+0x4C8 = 1);
+        #   5 món trúng (+0x4B4 ô trúng, +0x4CB = 1 đồ đang chờ, +0x4C9 = 1).
+        # Gói thêm vật phẩm (xq+0x1B17) thấy cửa sổ hiện, +0x4CA = 0 và +0x4CB = 1 thì giữ đồ ở danh sách chờ (xq+0x105790), hoạt ảnh
+        # quay dừng mới cộng vào túi client (giống vòng quay số Bảo Điển). Cửa sổ bị đặt lại / đóng lúc đó => đồ chỉ có ở máy chủ, phải
+        # đăng nhập lại (1041 2026-11-30 21:08). Hàm bấm chìa vào hộp (xq+0x1042F0) chỉ chạy khi +0x38 = 1, gửi "openbox <chìa># <+0x4AC>#",
+        # đặt +0x38 = 0, +0xE4 = 1; nút quay (xq+0x105240) bỏ qua khi +0x4C8 = 1
+        tg = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+        x = read_int(self.tientrinh, tg + DC.TG_BAOHOP) if tg else 0
+        if not x:
+            return None
+        cobyte = read_bytes(self.tientrinh, x + 0x4C8, 4)
+        return {"hien": read_boolean(self.tientrinh, x + 0x34), "chedo": read_int(self.tientrinh, x + 0xD4),
+                "idhop": read_int(self.tientrinh, x + 0x4AC), "chochia": read_int(self.tientrinh, x + 0x38),
+                "dangquay": cobyte[0], "cokq": cobyte[1], "dadung": cobyte[2], "chocong": cobyte[3],
+                "khung": read_int(self.tientrinh, x + 0xDC), "otrung": read_int(self.tientrinh, x + 0x4B4),
+                "ochay": read_int(self.tientrinh, x + 0x4B8), "sodocho": read_int(self.tientrinh, x + 0x4C4)}
+
+    def action_xoachocongbaohop(self):
+        # Xoá cờ +0x4CB (món trúng lần trước) ngay trước khi bấm quay, để biết gói món trúng (loại 5) của lượt này đã tới. Gói 1 (hiện
+        # cửa sổ) không xoá cờ này. Đồ trúng tới sau gói 5 nên không ảnh hưởng hàng chờ cộng đồ
+        tg = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+        x = read_int(self.tientrinh, tg + DC.TG_BAOHOP) if tg else 0
+        if x:
+            write_bytes(self.tientrinh, x + 0x4CB, b"\0", 1)
+
+    def action_batdauhoatanhmohop(self):
+        # Làm y như hàm bấm chìa vào hộp xq+0x1042F0 trước khi gửi "openbox <chìa># <hộp>#": +0x38 = 0, +0x4CC = 0, +0xE4 = 1. Hàm vẽ
+        # xq+0x104FB0 thấy +0x38 = 0 thì chạy hoạt ảnh mở nắp (khung +0xDC tăng mỗi 0x1F4 ms, mờ dần +0xE0 / +0xE8), hết thì đặt +0xD4 = 3
+        # (vòng quay). Gửi lệnh thẳng mà không đặt các ô này thì máy chủ đã trừ hộp + chìa nhưng cửa sổ đứng yên ở hình hộp (1041 21:25)
+        tg = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+        x = read_int(self.tientrinh, tg + DC.TG_BAOHOP) if tg else 0
+        if not x:
+            return False
+        write_int(self.tientrinh, x + 0x4CC, 0)
+        write_int(self.tientrinh, x + 0xE4, 1)
+        write_int(self.tientrinh, x + 0x38, 0)
+        return True
+
+    def action_huyhoatanhmohop(self):
+        # Trả cửa sổ về hình hộp chờ chìa (như sau gói hiện cửa sổ) khi hoạt ảnh không chạy: chưa gửi lệnh nên máy chủ chưa trừ gì
+        tg = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+        x = read_int(self.tientrinh, tg + DC.TG_BAOHOP) if tg else 0
+        if x:
+            write_int(self.tientrinh, x + 0xE4, 0)
+            write_int(self.tientrinh, x + 0x38, 1)
+
+    def action_sualotrungbaohop(self):
+        # Vòng quay (hàm vẽ xq+0x104B4F) mỗi nhịp tăng ô đang chạy +0x4B8 (0..7), dừng khi +0x4B8 + 1 == ô trúng +0x4B4: đặt +0x4CA = 1 và
+        # gọi xq+0x1057D0 cộng các món chờ (+0x4C4 món từ +0x4D4, 0x1F4 byte/món) vào túi, xoá +0x4CB. Gói món trúng tính +0x4B4 = vị trí ô
+        # có mã trùng + 1, không ô nào trùng (mất các ô vòng quay, vd hiện lại cửa sổ của phiên mở dở) thì ra 9 => quay mãi, đồ không bao
+        # giờ vào túi client (1041 21:43). Đặt +0x4B4 về ô ngay sau ô đang chạy để vòng quay dừng (ô hiện sai, đồ vẫn là món máy chủ chọn)
+        tg = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+        x = read_int(self.tientrinh, tg + DC.TG_BAOHOP) if tg else 0
+        if not x:
+            return None
+        ochay = read_int(self.tientrinh, x + 0x4B8)
+        otrung = (ochay + 1) % 8 + 1
+        write_int(self.tientrinh, x + 0x4B4, otrung)
+        return otrung
+
+    def action_hiencuasobaohop(self):
+        # Hiện lại cửa sổ Bảo Hộp (vtable[1](1)) khi máy chủ còn phiên mở dở mà cửa sổ đã bị đóng
+        self._goivtableanhien(DC.TG_BAOHOP, True)
+
+    def action_dongcuasobaohop(self):
+        # Đóng cửa sổ Bảo Hộp (vtable[1](0)). CHỈ gọi khi không còn đồ chờ cộng (+0x4CB = 0 hoặc +0x4CA = 1), không thì mất đồ phía client
+        self._goivtableanhien(DC.TG_BAOHOP, False)
+
     def get_danhsachidnguoichoixungquanhs(self):
         danhsachidnguoichoixungquanhs = []
         for diachi in self._get_diachidoituongxungquanhs():
@@ -4251,6 +4641,66 @@ class MoiTruong:
 
     def get_idbaothuxungquanh_map(self):
         return {diachi: self.get_iddoituong(diachi) for diachi in self._get_diachidoituongxungquanhs(is_baothukynangtrieuhoi = True)}
+
+    def _capnhatkettuthedichuyen(self, idtuthenhanvat, toado):
+        # Tư thế 2 (đang chạy) mà toạ độ không đổi quá THOIGIANKETTUTHEDICHUYEN giây => client kẹt hoạt ảnh chạy tại chỗ (gặp khi bật
+        # "Đội ngũ đi theo" của game): bot tưởng đang chạy (bỏ chiêu cần đứng, không tính là đứng yên) và đường đi bot ghi không bước.
+        # Gỡ: huỷ đích tìm đường, bước dở, chuỗi đi theo ô và ghi tư thế đứng im. Log chẩn đoán các nguồn client tự bước. True khi vừa gỡ
+        now = time.time()
+        if idtuthenhanvat != TUTHENHANVAT_DICHUYEN or not toado or self.get_is_dangvankhi():
+            k = self._kettuthedichuyen
+            if k and k[3]:
+                self._inlog(f"[KẸT TƯ THẾ CHẠY] hết (tư thế {idtuthenhanvat}) sau {now - k[1]:.1f}s, đã gỡ {k[3]} lần")
+            self._kettuthedichuyen = None
+            return False
+        toado = tuple(toado)
+        k = self._kettuthedichuyen
+        if not k or k[0] != toado:
+            if k and k[3]:
+                self._inlog(f"[KẸT TƯ THẾ CHẠY] hết: đã bước {k[0]} -> {toado} sau {now - k[1]:.1f}s, đã gỡ {k[3]} lần")
+            self._kettuthedichuyen = [toado, now, 0., 0]
+            return False
+        if now - k[1] < THOIGIANKETTUTHEDICHUYEN or now - k[2] < THOIGIANGOKETTUTHEDICHUYEN:
+            return False
+        k[2] = now
+        k[3] += 1
+        try:
+            chandoan = []
+            diachi = self.get_diachicosothongtinnhanvat1()
+            if diachi:
+                sap = struct.unpack("<ii", read_bytes(self.tientrinh, diachi + 0x18, 8))
+                hoatanh = struct.unpack("<ii", read_bytes(self.tientrinh, diachi + 0x10A0, 8))
+                chandoan.append(f"ô sắp tới {sap}, hàng hoạt ảnh {hoatanh[0]}/{hoatanh[1]}")
+            chandoan.append(f"chỉ số bước {self.get_idlenhdichuyen()}")
+            thongtingame = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+            if thongtingame:
+                moc = struct.unpack("<I", read_bytes(self.tientrinh, thongtingame + DC.TG_MOCTUGUILENH, 4))[0]
+                conlai = ((moc - ctypes.windll.winmm.timeGetTime()) & 0xFFFFFFFF)
+                conlai = conlai - 0x100000000 if conlai >= 0x80000000 else conlai
+                chandoan.append(f"mốc tự gửi lệnh còn {conlai}ms")
+                td = read_int(self.tientrinh, thongtingame + DC.TG_TIMDUONG)
+                if td:
+                    chandoan.append(f"đích tìm đường ({read_int(self.tientrinh, td + DC.TD_DICH)}, "
+                                    f"{read_int(self.tientrinh, td + DC.TD_DICH + 4)}) bản đồ {read_int(self.tientrinh, td + DC.TD_BANDO)}")
+            khoidieukhien = read_int(self.tientrinh, self.diachixq + DC.KHOIDIEUKHIEN)
+            if khoidieukhien:
+                d = struct.unpack("<4i", read_bytes(self.tientrinh, khoidieukhien + 0x15F8, 16))
+                c = struct.unpack("<2i", read_bytes(self.tientrinh, khoidieukhien + 0x1608, 8))
+                chandoan.append(f"đuổi mục tiêu +0x15F8..: {d}, đích click {c}")
+        except (pymem.exception.PymemError, pymem.exception.WinAPIError, struct.error, OSError) as e:
+            chandoan = [f"lỗi đọc {e}"]
+        self._inlog(f"[KẸT TƯ THẾ CHẠY] tư thế 2 đứng {toado} {now - k[1]:.1f}s (lần gỡ {k[3]}): " + " | ".join(chandoan)
+                    + " => huỷ tìm đường / bước dở, về đứng im")
+        try:
+            self.action_ngungtudongtimduong()
+            self.action_huybuocdichuyen()
+            if self.get_idlenhdichuyen():
+                self.set_idlenhdichuyen(0)
+            self.set_idtuthenhanvat(TUTHENHANVAT_DUNGIM)
+        except (pymem.exception.PymemError, pymem.exception.WinAPIError, struct.error) as e:
+            self._inlog(f"[KẸT TƯ THẾ CHẠY] lỗi gỡ: {e}")
+            return False
+        return True
 
     def get_thoidiemtuthenhanvatdungimgannhat(self):
         return self._thoidiemtuthenhanvatdungimgannhat
@@ -4316,6 +4766,8 @@ class MoiTruong:
             self._idbandophobanmuon = idbandohientai
 
         idtuthenhanvat = self.get_idtuthenhanvat()
+        if self._capnhatkettuthedichuyen(idtuthenhanvat, toado):
+            idtuthenhanvat = self.get_idtuthenhanvat()
         if idtuthenhanvat != TUTHENHANVAT_DUNGIM or self.get_is_dangvankhi():
             self._thoidiemtuthenhanvatdungimgannhat = time.time()
             self._thoidiemtuthenhanvatdungimcomuctieugannhat = time.time()
@@ -5324,7 +5776,100 @@ class MoiTruong:
             if idvitri < 0 or is_hieuungcoloi < 0 or (not idvitri and not is_hieuungcoloi and not thoigianhieuluctoida):
                 continue
             hieuungs.append((self._get_idhieuungtheovitri(idvitri), is_hieuungcoloi, thoigianhieuluctoida, mocketthuc))
+        if soluong >= SOLUONGHIEUUNGNHANVATTOIDA and time.time() - self._thoidiemlogbanghieuungday >= THOIGIANLOGBANGHIEUUNGDAY \
+                and diachicosothongtinnhanvat == self.get_diachicosothongtinnhanvat1():
+            # Đầy 20 ô thì client bỏ hiệu ứng mới máy chủ gửi (xem SOLUONGHIEUUNGNHANVATTOIDA): ghi lại để đối chiếu khi bot dùng thuốc mãi
+            self._thoidiemlogbanghieuungday = time.time()
+            self._inlog("[HIỆU ỨNG] bảng hiệu ứng client đầy {} ô, hiệu ứng mới máy chủ gửi sẽ bị client bỏ: {}".format(
+                soluong, [h[0] for h in hieuungs]))
+        if self._hieuungdaxoa_map:
+            soluong, hieuungs = self._themhieuungdaxoa(diachicosothongtinnhanvat, soluong, hieuungs)
         return soluong, hieuungs
+
+    def _themhieuungdaxoa(self, diachicosothongtinnhanvat, soluong, hieuungs):
+        # Buff bot đã xoá khỏi bảng client (action_donbanghieuungday) vẫn còn ở máy chủ: coi như còn tới mốc kết thúc (mốc 0 = không hết
+        # hạn, giữ tới khi đổi nhân vật). Bảng thật tụt về 0 (tải bản đồ / chết / đăng nhập) thì bỏ hết, máy chủ sẽ gửi lại bảng
+        if diachicosothongtinnhanvat != self._diachihieuungdaxoa:
+            return soluong, hieuungs
+        if soluong <= 0:
+            self._hieuungdaxoa_map = {}
+            return soluong, hieuungs
+        tick = ctypes.c_uint32(ctypes.windll.kernel32.GetTickCount()).value
+        hieuungs = hieuungs[:max(soluong, 0)]
+        cos = {h[0] for h in hieuungs}
+        for idhieuung, (is_coloi, toida, mocketthuc) in list(self._hieuungdaxoa_map.items()):
+            if mocketthuc and ((mocketthuc - tick + 0x80000000) & 0xFFFFFFFF) - 0x80000000 <= 0:
+                del self._hieuungdaxoa_map[idhieuung]
+            elif idhieuung not in cos:
+                hieuungs.append((idhieuung, is_coloi, toida, mocketthuc))
+        return len(hieuungs), hieuungs
+
+    def _get_hamxoahieuung(self):
+        # Kịch bản gọi HAMXOAHIEUUNG trên nhân vật mình: tham số +0x80 thứ tự ô, +0x84 mã vị trí phải khớp ở ô đó (kiểm lại ngay trong
+        # client trước khi xoá, gói máy chủ vừa dồn bảng thì thôi), +0x88 = 1 nếu đã xoá
+        if not self._diachixoahieuung:
+            diachi = self.tientrinh.allocate(0x100)
+            asm_script = f"""
+                mov ecx, dword ptr [{hex(self.diachixq + DC.NHANVAT)}]
+                test ecx, ecx
+                je ketthuc
+                mov eax, dword ptr [{hex(diachi + 0x80)}]
+                cmp eax, dword ptr [ecx + 0x2EE8]
+                jge ketthuc
+                imul edx, eax, {hex(DC.NV_KICHTHUOCHIEUUNG)}
+                add edx, ecx
+                mov edx, dword ptr [edx + {hex(DC.NV_HIEUUNG)}]
+                cmp edx, dword ptr [{hex(diachi + 0x84)}]
+                jne ketthuc
+                push eax
+                mov eax, {hex(self.diachixq + DC.HAMXOAHIEUUNG)}
+                call eax
+                mov dword ptr [{hex(diachi + 0x88)}], 1
+            ketthuc:
+                ret 4
+            """
+            encoding, _ = asm_x86(asm_script)
+            if not encoding or len(encoding) > 0x80:
+                return None
+            write_bytes(self.tientrinh, diachi, bytes(encoding), len(encoding))
+            self._diachixoahieuung = diachi
+        return self._diachixoahieuung
+
+    def action_donbanghieuungday(self):
+        # Bảng hiệu ứng của mình quá NGUONGDONBANGHIEUUNG ô: xoá khỏi client các buff không tự buff lại theo thứ tự HIEUUNGBOKHIDAYs
+        # (xem chú thích hằng số), để hiệu ứng mới máy chủ gửi còn chỗ. Mỗi lượt tối đa 3 ô, đọc lại bảng sau mỗi lần xoá (các ô dồn lên)
+        diachi = self.get_diachicosothongtinnhanvat1()
+        if not diachi or not self.get_is_nhanvattontai(diachi):
+            return
+        if diachi != self._diachihieuungdaxoa:
+            self._diachihieuungdaxoa = diachi
+            self._hieuungdaxoa_map = {}
+        for _ in range(3):
+            soluong = read_int(self.tientrinh, diachi + 0x2EE8)
+            if soluong <= NGUONGDONBANGHIEUUNG or soluong > SOLUONGHIEUUNGNHANVATTOIDA:
+                return
+            dulieu = read_bytes(self.tientrinh, diachi + DC.NV_HIEUUNG, soluong * DC.NV_KICHTHUOCHIEUUNG)
+            ocos = {}
+            for i in range(soluong):
+                idvitri, is_coloi, toida, mocketthuc = struct.unpack_from("<iiiI", dulieu, i * DC.NV_KICHTHUOCHIEUUNG)
+                if idvitri >= 0:
+                    ocos.setdefault(self._get_idhieuungtheovitri(idvitri), (i, idvitri, is_coloi, toida, mocketthuc))
+            chon = next(((idhu, ten) for idhu, ten in HIEUUNGBOKHIDAYs if idhu in ocos), None)
+            if not chon:
+                return
+            idhieuung, ten = chon
+            i, idvitri, is_coloi, toida, mocketthuc = ocos[idhieuung]
+            ham = self._get_hamxoahieuung()
+            if not ham:
+                return
+            write_bytes(self.tientrinh, ham + 0x80, struct.pack("<iiI", i, idvitri, 0), 12)
+            self._chaytrongclient(ham)
+            if read_int(self.tientrinh, ham + 0x88) != 1:
+                return
+            self._hieuungdaxoa_map[idhieuung] = (is_coloi, toida, mocketthuc)
+            self._banghieuung_cache.pop(diachi, None)
+            self._inlog("[HIỆU ỨNG] bảng client {} ô > {}: xoá {} (mã {}) khỏi client cho đỡ đầy, máy chủ vẫn giữ".format(
+                soluong, NGUONGDONBANGHIEUUNG, ten, idhieuung))
 
     def get_danhsachhieuungnhanvats(self, diachicosothongtinnhanvat = None):
         diachicosothongtinnhanvat = diachicosothongtinnhanvat or self.get_diachicosothongtinnhanvat1()
@@ -5756,6 +6301,9 @@ class MoiTruong:
 
         if idloainhanvat == LOAIMUCTIEU_NGUOICHOICUNGNHOM:
             return False
+        # Trong thành của nước (mình hoặc mục tiêu đứng trong khu "… Thành") không tấn công được ai (người dùng 2026-11-30)
+        if self.get_is_trongthanhquocgia() or self.get_is_trongthanhquocgia(*self.get_toado(diachicosothongtinnhanvat)):
+            return False
         if self.get_idbandohientai() == BANDO_CHIENTRUONG and self.get_idphechientruong() == self.get_idphechientruong(diachicosothongtinnhanvat):
             return False
         if self.get_is_npc(diachicosothongtinnhanvat) or self.get_is_baothuvatpham(diachicosothongtinnhanvat)                 or self.get_is_nhanvatchuasansang(diachicosothongtinnhanvat):
@@ -6098,19 +6646,21 @@ class MoiTruong:
         return ""
 
     @staticmethod
-    def get_tenviettat(ten):
-        # Nhãn ô kho: chữ cái đầu mỗi từ viết hoa, số giữ nguyên, bỏ chữ "cấp" (Hoả Tinh Thạch cấp 2 -> "HTT2", Kim Sang Dược ->
-        # "KSD"). Ô rộng 40 px nên dài quá 5 ký tự thì ngắt 2 dòng (dòng cao 10 px); bảng nhãn tối đa 15 byte UTF-8
+    def get_nhanokho(ten, phamchat, hinh):
+        # Nhãn ô kho chỉ từ tên / phẩm chất / hình có sẵn, không desc (xem TIENTOSACHNHANOKHOs). Sách: tên bị cắt 31 byte nhưng 2 từ
+        # đầu sau tiền tố luôn còn; 2 từ trên 2 dòng cho vừa ô 40 px
         ten = unicodedata.normalize("NFC", re.sub(r'\x1b[a-zA-Z0-9]', '', ten or "")).strip()
-        chu = ""
-        for tu in re.findall(r"\w+", ten):
-            if tu.isdigit():
-                chu += tu
-            elif tu.lower() != "cấp":
-                chu += tu[0].upper()
-        if len(chu) > 5:
-            chu = chu[:5] + "\n" + chu[5:10]
-        return chu
+        if any(dau <= hinh < cuoi for dau, cuoi in HINHTRANGBI_KHOANGs):
+            return "\n".join(ten.split()[:2])
+        for tiento in TIENTOSACHNHANOKHOs:
+            if ten.lower().startswith(tiento.lower()):
+                tus = ten[len(tiento):].split()
+                # "Cơ Bản Đao Pháp": tên cắt còn "Đao Phá" => chỉ lấy 1 từ (Đao / Kiếm / Bổng / Thương / Quyền)
+                if len(tus) > 2 and [t.lower() for t in tus[:2]] == ["cơ", "bản"]:
+                    return tus[2]
+                return "\n".join(tus[:2])
+        khop = re.search(r"cấp\s*(\d+)\s*$", ten, re.IGNORECASE)
+        return f"Cấp\n{khop.group(1)}" if khop else ""
 
     def _ghibangnhanotui(self, loai, nhans):
         # Ghi nhãn (list chữ theo ô) vào các bảng nhãn loai ("tui" / "kho"), chỉ khi khác lần ghi trước. Game dùng nhãn làm chuỗi
@@ -6150,17 +6700,12 @@ class MoiTruong:
             candescmac = None
             for o in range(SONHANOTUI):
                 if sotui <= o < sotui + SOLUONGOTRANGBI and ids[o] > 0:
-                    # Đồ đang mặc: chỉ độ bền "a/\nb", không có thì để trống. Mô tả thiếu / quá THOIGIANDESCLAIDOBENTRANGBI thì desc lại
-                    ten = tens[o * 0x20:(o + 1) * 0x20].split(b"\0")[0].decode("utf-8", "ignore")
-                    tensach = re.sub(r'\x1b[a-zA-Z0-9]', '', ten).strip()
-                    mota = self.get_motavatphamhanhtrangcosan(o)
-                    if mota and tensach and not unicodedata.normalize("NFC", mota.lstrip()).startswith(unicodedata.normalize("NFC", tensach)):
-                        mota = ""
-                    doben = self.get_dobenmota(mota) if mota else None
+                    # Đồ đang mặc: chỉ độ bền "a/\nb" lấy từ bộ đệm độ bền chung (giữ số cũ khi mô tả bị xoá), không có thì để trống.
+                    # Số cũ hơn THOIGIANDESCLAIDOBENTRANGBI thì desc lại (qua action_yeucaudobentrangbi, chung với các nơi khác)
+                    kq = self._docdobentrangbi(o, ids[o])
+                    doben = kq[1] if kq else None
                     nhans.append(f"{doben[0]}/\n{doben[1]}" if doben else "")
-                    idcu, luc = self._lucdescnhantrangbi.get(o, (None, 0.))
-                    if candescmac is None and (idcu != ids[o] or (not mota and time.time() - luc >= 5.)
-                                               or time.time() - luc >= THOIGIANDESCLAIDOBENTRANGBI):
+                    if candescmac is None and self._is_candesctrangbi(o, ids[o], THOIGIANDESCLAIDOBENTRANGBI):
                         candescmac = o
                     continue
                 if ids[o] <= 0 or o >= sotui:
@@ -6180,8 +6725,8 @@ class MoiTruong:
             if candesc is not None:
                 lenhdesc = ((candesc, ids[candesc]), x + candesc * DC.HT_KICHTHUOCMOTA + DC.HT_MOTA, "desc {:x}#".format(ids[candesc]))
             elif candescmac is not None:
-                # Không xoá mô tả cũ: nhãn độ bền giữ số cũ tới khi máy chủ trả số mới (khoá None: không ghi vào _nhanotuidadesc)
-                lenhdesc = (None, None, "desc {}".format(candescmac - VITRITRANGBIDAUTIEN + 1), candescmac, ids[candescmac])
+                # Đồ đang mặc: desc qua bộ đệm độ bền chung (khoá None: không ghi vào _nhanotuidadesc)
+                lenhdesc = (None, None, None, candescmac)
             makho = self.get_makhodangmo() if self._bangnhanotuis["kho"] else None
             if makho:
                 # Kho: mô tả từng ô ở KHO_MOTA (xem hangso), thiếu thì "desc <mã kho># <ô + 1>" như client rê chuột. Mỗi (mã kho, rương,
@@ -6190,17 +6735,19 @@ class MoiTruong:
                 kho = read_int(self.tientrinh, tg + DC.TG_KHO) if tg else 0
                 khodangmo = self.get_khodangmo() if kho else None
                 if khodangmo:
-                    # Người dùng 28/11: ô kho không desc nữa (chậm, chen lệnh), chỉ hiện tên viết tắt từ tên có sẵn (get_tenviettat)
-                    nhankhos = [self.get_tenviettat(ten) if ma else "" for ten, _, ma in khodangmo["os"]]
+                    # Người dùng 28/11: ô kho không desc nữa (chậm, chen lệnh); nhãn từ tên / phẩm chất / hình có sẵn (get_nhanokho)
+                    phamchatkhos = read_bytes(self.tientrinh, kho + KHO_PHAMCHAT, SOOMOIRUONGKHO)
+                    nhankhos = [self.get_nhanokho(ten, phamchatkhos[o], ma) if ma else ""
+                                for o, (ten, _, ma) in enumerate(khodangmo["os"])]
                     self._ghibangnhanotui("kho", nhankhos)
             if lenhdesc and not self._is_tamdungdescnhan and time.time() - self._lucdescnhanotui >= THOIGIANDESCNHANOTUI:
                 self._lucdescnhanotui = time.time()
                 if lenhdesc[0] is not None:
                     self._nhanotuidadesc.add(lenhdesc[0])
                     write_bytes(self.tientrinh, lenhdesc[1], b"\x00", 1)
+                    self.action_thucthicaulenh(lenhdesc[2], douutien = DOUUTIEN_THAP)
                 else:
-                    self._lucdescnhantrangbi[lenhdesc[3]] = (lenhdesc[4], time.time())
-                self.action_thucthicaulenh(lenhdesc[2], douutien = DOUUTIEN_THAP)
+                    self.action_yeucaudobentrangbi((lenhdesc[3],), THOIGIANDESCLAIDOBENTRANGBI)
         except (pymem.exception.PymemError, pymem.exception.WinAPIError):
             pass
 
@@ -6472,7 +7019,8 @@ class MoiTruong:
         m = re.search(r"\(\s*(\d+)\s*\)", ten or "")
         return bool(m) and int(m.group(1)) != self.get_idnguoichoi()
 
-    def get_manhiemvu(self, tenmuccha):
+    def get_manhiemvu(self, tenmuccha, is_boqua = None):
+        # is_boqua(tên mục con) -> True thì bỏ qua mục đó, lấy mục kế (Thiên Xu Viện bỏ "Dự Trữ Hỗ Trợ" chen chung mục Bang Phái)
         # Mã của mục con đầu tiên dưới mục cha tenmuccha ("Nhiệm Vụ Sư Môn") để gửi "quest intro <a> <b> <c>" (xin mô tả, như bấm vào dòng
         # đó; mẫu lệnh trong xq.exe, cùng mã với nút "Hủy Bỏ" ở 0x4BADBB): a = [Q+0x1854], b / c = word [Q+dòng*4+0x1858] / [+0x185A],
         # dòng tính như danh sách tên +0x90 (sư môn: 1 1000 <loại>, Thu Thập 5, Truy Bắt Thích Khách 13). -> (a, b, c) hoặc None.
@@ -6493,7 +7041,7 @@ class MoiTruong:
             if not ten.startswith(" "):
                 is_trongmuc = ten.strip().lower() == tenmuccha.strip().lower()
                 continue
-            if is_trongmuc:
+            if is_trongmuc and not (is_boqua and is_boqua(ten)):
                 nhom, loai = struct.unpack("<hh", read_bytes(self.tientrinh, x + 0x1858 + dong * 4, 4))
                 return THENHIEMVUGIANGHO, nhom, loai
         return None
@@ -8524,7 +9072,11 @@ class MoiTruong:
             # ô 42/00 CÙNG LÚC với số bay của chiêu (43/57 lần trong ±0.04s). Trước đây mốc số bay đọc lúc thấy ô nên đã chứa số bay đó,
             # bot chờ số bay khác không bao giờ tới => chặn chiêu tới hết giờ (người dùng thấy vung tay không có sát thương)
             diachimuctieu = self._diachimuctieukill or self.get_diachicosothongtinnhanvatmuctieudangchon()
-            sobayhientai = self._docsobaydoituong(diachimuctieu) if diachimuctieu else None
+            # Người dùng 29/11: nhiều số bay không phải đòn đánh (Độc, mất máu theo thời gian, Phản hồi Kim Cương Bất Hoại) => chỉ xét
+            # số bay đòn đánh (_locsobaydondanh bỏ kiểu chữ sát thương theo thời gian)
+            sobayday = self._docsobaydoituongday(diachimuctieu) if diachimuctieu else None
+            sobayhientai = self._locsobaydondanh(sobayday, diachimuctieu)
+            self._capnhatsobaynen(diachimuctieu, sobayday)
             diachitruoc, sobaytruoc = self._sobaymuctieutruoc
             self._sobaymuctieutruoc = (diachimuctieu, sobayhientai)
             if diachimuctieu and diachitruoc == diachimuctieu and self._sobaymoi(sobaytruoc, sobayhientai):
@@ -8764,15 +9316,87 @@ class MoiTruong:
 
     def _docsobaydoituong(self, diachi):
         # Số máu bay trên đầu đối tượng (dịch ngược xq + 0x1BD21): 10 ô, giá trị + 0x11C4 (dương = mất máu, âm = hồi máu),
-        # bộ đếm khung + 0x1214 (0 -> ~50-70 rồi ô bị xoá về 0). Server báo chiêu trúng thì 1 ô đổi sang số mới, bộ đếm chạy lại từ 0
+        # bộ đếm khung + 0x1214 (0 -> ~50-70 rồi ô bị xoá về 0). Server báo chiêu trúng thì 1 ô đổi sang số mới, bộ đếm chạy lại từ 0.
+        # Người dùng 29/11: sát thương theo thời gian (Thực Tâm, Độc, chảy máu...) hiện số bay trên client MỌI nhân vật, và Phản hồi Hộ
+        # Thể Kim Cang cũng hiện số => bỏ các ô đó (_locsobaydondanh, giá trị 0) để mọi chỗ dùng (cắt hoạt ảnh khi có số bay, trúng chiêu,
+        # mục tiêu không trúng, đo Khai Thiên) chỉ thấy số bay đòn đánh / chiêu
+        return self._locsobaydondanh(self._docsobaydoituongday(diachi), diachi)
+
+    def _docsobaydoituongday(self, diachi):
+        # Số bay đủ trường, CHƯA lọc (hàm thêm số bay xq+0x1B580 (giá trị, kiểu chữ, bạo kích), dịch ngược 29/11): 10 ô giá trị +0x11C4, kiểu chữ
+        # +0x11EC, bộ đếm +0x1214, bạo kích +0x123C. Kiểu chữ theo gói máy chủ: 0x44 / 0x68 / bạo kích -> 0, 0x6D -> 2, 0x70 -> 1
+        # (SOBAYKIEUTHEOTHOIGIAN, sát thương theo thời gian: Độc / mất máu, vd 30 mỗi 2s). -> (giá trị, kiểu, bộ đếm, bạo) hoặc None
         try:
-            dulieu = read_bytes(self.tientrinh, diachi + DC.NV_SOBAY, 0x78)
+            dulieu = read_bytes(self.tientrinh, diachi + DC.NV_SOBAY, 0xA0)
         except Exception:
             return None
-        return struct.unpack("<10i", dulieu[:40]), struct.unpack("<10i", dulieu[80:120])
+        return tuple(struct.unpack_from("<10i", dulieu, vt) for vt in (0, 0x28, 0x50, 0x78))
+
+    def _locsobaydondanh(self, sobayday, diachi = None):
+        # (giá trị, bộ đếm) như _docsobaydoituong nhưng để giá trị 0 (_sobaymoi bỏ ô 0) các ô không phải đòn đánh / chiêu của mình:
+        # - kiểu chữ SOBAYKIEUKHONGPHAIDONs (trừ máu theo thời gian kiểu 1, trừ nội lực theo thời gian kiểu 2: Thực Hồn);
+        # - số mất máu nhỏ hơn ngưỡng nền (_get_nguongsobaynen): Phản hồi Kim Cang 63/138, Thực Tâm 185 (kiểu 0), bảo thú ~90...
+        #   (người dùng 29/11: so với nền sát thương của mình thay cho đọc mô tả hiệu ứng / "desc loop")
+        if not sobayday:
+            return None
+        giatri, kieu, dem, _ = sobayday
+        nguong = self._get_nguongsobaynen(diachi)
+        return tuple(0 if kieu[i] in SOBAYKIEUKHONGPHAIDONs or 0 < giatri[i] < nguong else giatri[i] for i in range(10)), dem
+
+    def _get_nendoituong(self, diachi, is_tao = False):
+        # Nền số bay của đúng đối tượng này (theo ID); chưa có -> deque mới nếu is_tao, không thì None
+        try:
+            iddoituong = self.get_iddoituong(diachi) if diachi else None
+        except Exception:
+            iddoituong = None
+        if not iddoituong:
+            return None
+        nen = self._sobaynen_map.get(iddoituong)
+        if nen is None and is_tao:
+            if len(self._sobaynen_map) >= SOMUCTIEUSOBAYNEN:
+                self._sobaynen_map.pop(next(iter(self._sobaynen_map)), None)
+            nen = self._sobaynen_map[iddoituong] = deque(maxlen = SOSOBAYNEN)
+        return nen
+
+    def _get_nguongsobaynen(self, diachi = None):
+        # TILESOBAYNEN x trung vị các số mất máu kiểu 0 gần nhất trên CHÍNH đối tượng này (mọi số mới kể cả số bị bỏ); chưa đủ
+        # SOSOBAYNENTOITHIEU số (mục tiêu mới, ~vài giây đầu) thì 0 (không lọc theo nền)
+        nen = list(self._get_nendoituong(diachi) or ())
+        if len(nen) < SOSOBAYNENTOITHIEU:
+            return 0
+        nen.sort()
+        return TILESOBAYNEN * nen[len(nen) // 2]
+
+    def _capnhatsobaynen(self, diachimuctieu, sobayday):
+        # So số bay đủ trường với lượt trước (cùng mục tiêu): số mất máu kiểu 0 mới -> _sobaynen (nền so sánh). Log [SỐ BAY] khi
+        # IS_LOGSOBAYDANHTHUONG (giá trị / kiểu chữ / bạo kích / ngưỡng nền / chiêu gửi gần nhất)
+        diachitruoc, daytruoc = self._sobaydaymuctieutruoc
+        self._sobaydaymuctieutruoc = (diachimuctieu, sobayday)
+        if not sobayday or not daytruoc or diachitruoc != diachimuctieu:
+            return
+        (giatricu, _, demcu, _), (giatri, kieu, dem, bao) = daytruoc, sobayday
+        nen = self._get_nendoituong(diachimuctieu, is_tao = True)
+        if nen is None:
+            return
+        for i in range(10):
+            if not giatri[i] or (giatri[i] == giatricu[i] and dem[i] >= demcu[i]):
+                continue
+            nguong = self._get_nguongsobaynen(diachimuctieu)
+            # Không đưa số bạo kích (+0x123C, ~x2) vào nền: đợt bạo dồn đẩy trung vị lên thì đòn thường thấp có thể rơi dưới ngưỡng (log 364
+            # 29/11: đòn mình thấp nhất 692 / trung vị 2217 = 31%, sát 25%). Số bạo luôn lớn nên vẫn không bị bỏ
+            if giatri[i] > 0 and kieu[i] not in SOBAYKIEUKHONGPHAIDONs and not bao[i]:
+                nen.append(giatri[i])
+            if IS_LOGSOBAYDANHTHUONG:
+                lydo = " (trừ máu theo thời gian, bỏ)" if kieu[i] == SOBAYKIEU_TRUMAUTHEOTHOIGIAN else \
+                    " (trừ nội lực theo thời gian, bỏ)" if kieu[i] == SOBAYKIEU_TRUNOILUCTHEOTHOIGIAN else \
+                    f" (dưới nền {nguong:.0f}, bỏ)" if 0 < giatri[i] < nguong else ""
+                kynang, thoidiemkynang = self._kynangguigannhat
+                self._inlog(f"[SỐ BAY] {giatri[i]} kiểu {kieu[i]}{' bạo' if bao[i] else ''}{lydo} | chiêu gửi gần nhất {kynang} cách "
+                            f"{time.time() - thoidiemkynang:.2f}s | tư thế {self.get_idtuthenhanvat()}")
 
     def get_sobaydoituong(self, diachi):
-        # ((10 giá trị), (10 bộ đếm)) số bay trên đầu đối tượng, chỉ là sát thương do chính mình gây ra (xem _docsobaydoituong); None khi lỗi
+        # ((10 giá trị), (10 bộ đếm)) số bay đòn đánh / chiêu do chính mình gây ra (đã bỏ sát thương theo thời gian / phản hồi, xem
+        # _docsobaydoituong); None khi lỗi
         return self._docsobaydoituong(diachi)
 
     def _is_muctieudatrungchieu(self):
@@ -9158,7 +9782,9 @@ class MoiTruong:
         if not idthosuavatpham:
             return False
         is_ok = self.action_thucthicaulenh("repair ! {}# all".format(hex(idthosuavatpham).replace("0x", "")), douutien = DOUUTIEN_THAP)
-        if is_ok: self._thoidiemsuavatphamgannhat = time.time()
+        if is_ok:
+            self._thoidiemsuavatphamgannhat = time.time()
+            self._lamcudobentrangbi()
         return is_ok
 
     def action_sudungchucnangmorong5(self, delay = 2.5):
@@ -9452,6 +10078,26 @@ class MoiTruong:
             self._thoidiemsudungkynanggannhat = time.time()
             self._thoidiemsudungkynangvitrigannhat_map[idvitri] = time.time()
         return is_ok
+
+    def get_is_cotheosaunhomgame(self):
+        # Cờ Đội ngũ đi theo của client (byte TG + 0xAEC8EC). Dịch ngược 2026-12-01: gói máy chủ xq+0x64BC bật 1 / tắt 0 ("team
+        # follow"); gói vị trí người được theo (xq+0x6395) khi cờ 1 thì đặt [khối điều khiển] + 0x1600 = ID họ, + 0x1604 = đối tượng
+        # họ, cờ 0 thì xoá + 0x1600. Vòng di chuyển (xq+0x18750): + 0x1600 > 0 là chỉ chạy nhánh đuổi theo, bỏ qua chuỗi bước của bot
+        # => bot đặt đường kiểu gì cũng không bước (log 347/342 2026-12-01: "đứng 3s không bước sang được" mãi, không đánh)
+        thongtingame = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+        return bool(thongtingame) and read_bytes(self.tientrinh, thongtingame + DC.TG_THEOSAUNHOM, 1) != b"\x00"
+
+    def set_is_cotheosaunhomgame(self, is_bat):
+        # Chỉ đổi cờ phía client (máy chủ vẫn coi là đang đi theo, hiệu ứng 11 còn). Tắt thì xoá luôn ID đang đuổi theo + 0x1600
+        thongtingame = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+        if not thongtingame:
+            return False
+        write_bytes(self.tientrinh, thongtingame + DC.TG_THEOSAUNHOM, b"\x01" if is_bat else b"\x00", 1)
+        if not is_bat:
+            khoidieukhien = read_int(self.tientrinh, self.diachixq + DC.KHOIDIEUKHIEN)
+            if khoidieukhien and read_int(self.tientrinh, khoidieukhien + 0x1600):
+                write_int(self.tientrinh, khoidieukhien + 0x1600, 0)
+        return True
 
     def get_idlenhdichuyen(self):
         return read_int(self.tientrinh, self.diachixq + DC.CHISOBUOCDICHUYEN)

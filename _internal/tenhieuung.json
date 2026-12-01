@@ -23,6 +23,10 @@
   "mota": "Vũ khí đang ở trạng thái phong ấn.",
   "ten": "Không Thủ Nhập Bạch Nhẫn"
  },
+ "2123": {
+  "mota": "Giảm 10% Ngoại Kháng.",
+  "ten": "Trạng thái"
+ },
  "2214": {
   "mota": "",
   "ten": "Hiệu ứng PK"
@@ -82,6 +86,14 @@
  "3292": {
   "mota": "",
   "ten": "Gia tăng Nội Kháng."
+ },
+ "3631": {
+  "mota": "Tuyệt kĩ Tàng hình Ẩn thân, tốc di chuyển suy giảm 50％",
+  "ten": "Ẩn Thân Thuật"
+ },
+ "3641": {
+  "mota": "Tăng thêm 25％ Thân Thủ.",
+  "ten": "Lạc Tuyết Vô Ngân"
  },
  "3642": {
   "mota": "Né tránh hoàn toàn 1 lần tấn công.",
@@ -198,6 +210,10 @@
  "9165": {
   "mota": "",
   "ten": "Trong 1 giờ Nội Kháng gia tăng 10％"
+ },
+ "9561": {
+  "mota": "",
+  "ten": "Cấm Dùng Pháp Bảo：\n　　Tất cả pháp bảo có dị năng đặc thù đều không thể sử dụng."
  },
  "9991": {
   "mota": "",

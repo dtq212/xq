@@ -20,6 +20,8 @@ from thongbao_xq import baosuco
 
 # Việc tự động đứng chờ (không có đường...) liên tục chừng này giây thì phát âm + báo Telegram (_baodungcho)
 THOIGIANBAODUNGCHO = 60.
+# Tự bật Đội ngũ đi theo của game (action_tudongtheosaunhomgame): chưa có hiệu ứng thì gửi lại "team follow" cách nhau chừng này giây
+THOIGIANGUILAITHEOSAUNHOMGAME = 10.
 # Bật lộ trình mà chưa có điểm nào: dò bản đồ như Phong Yêu Kính (_dobandokhonglotrinh), tới điểm trong chừng này ô / quá chừng này giây
 # thì sang điểm kế
 KHOANGCACHTOIDIEMDO = 3.
@@ -510,6 +512,15 @@ class TacTuDiChuyen:
             if self._yeucaunhatvatpham:
                 self._thoidiemthaydoivatphamdangnhatgannhat = time.time()
 
+        # Đứng im đánh (Ctrl+R): không đi nhặt đồ. Trước đây bước đi bị chặn ở môi trường nhưng vẫn chọn "NHẶT ĐỒ (GẦN HƠN MỤC TIÊU / CHỜ
+        # QUÁ LÂU / ƯU TIÊN)" trước TẤN CÔNG và bật _is_danguutiennhatdo => vòng kỹ năng (tactu_kynang) thoát sớm, nhân vật đứng im không
+        # đánh (người dùng 2026-11-30). Món trong tầm nhặt tại chỗ vẫn "get" luôn (tactu_vatpham); không tính 10s "đi mãi không nhặt được"
+        # kẻo món bị bỏ 60s, người chơi tự đi tới gần lại không nhặt
+        if self._is_dungimdanh:
+            is_yeucaunhatvatpham = is_yeucaunhatvatphamganhon = is_yeucaunhatvatphamcholau = is_yeucaunhatvatphamuutien = False
+            if self._yeucaunhatvatpham:
+                self._thoidiemthaydoivatphamdangnhatgannhat = time.time()
+
         # Đang lùi giữ khoảng cách thì không đi nhặt đồ, nên cũng không chặn buff vì nhặt đồ
         self._is_danguutiennhatdo = (is_yeucaunhatvatphamganhon or is_yeucaunhatvatphamuutien or is_yeucaunhatvatphamcholau) and not self._yeucaugiukhoangcach
 
@@ -526,7 +537,7 @@ class TacTuDiChuyen:
         is_viectudi = bool(self._idbandocandi or self.get_is_danggiaodo() or self.get_is_dangphangiai() or self.get_is_dangcatkho()
                            or self.get_is_sumondichuyen() or self.get_is_langlysondichuyen() or self.get_is_sugiadichuyen()
                            or self.get_is_tapkichdichuyen() or self.get_is_danhvongdichuyen() or self.get_is_thienxudichuyen()
-                           or self.get_is_batbaothudichuyen()
+                           or self.get_is_batbaothudichuyen() or self.get_is_chientruongdichuyen()
                            or ((self.get_is_matacdichuyen() or self.get_is_tinhanhdichuyen() or self.get_is_daokhoangdichuyen())
                                and not (self._is_chidanhpkviecdi and is_muctieupk)))
         if self._yeucaugiukhoangcach and not is_sangbandotheosau:
@@ -987,6 +998,13 @@ class TacTuDiChuyen:
             if is_comuctieu:
                 self._thoidiemcomuctieutheosau = time.time()
             is_vuacomuctieu = is_comuctieu or time.time() - self._thoidiemcomuctieutheosau < THOIGIANGIUVUNGDANHSAUMUCTIEU
+            # Vừa buff / hồi máu đồng đội (lệnh kỹ năng không chọn mục tiêu trong game nên is_comuctieu = False): nán lại vùng đứng đánh
+            # vài giây như đang có mục tiêu, không quay về ngay. Trưởng nhóm bắt đầu đi thì thôi nán, theo về như thường
+            if not is_vuacomuctieu and time.time() < self._thoidiemhetnanlaibufftheosau:
+                if self._is_nguoitheosaudangdi:
+                    self._thoidiemhetnanlaibufftheosau = 0.
+                else:
+                    is_vuacomuctieu = True
 
             # Theo sau tự nhiên, lúc không đánh và họ không đang chạy tới cổng (điểm bám không bị dời ra phía trước): đi theo đúng vết
             # đường họ đã đi, mỗi người lùi một đoạn và lệch ngang một khoảng khác nhau => cả nhóm thành dải sau lưng, đi theo lối họ đi
@@ -1003,7 +1021,17 @@ class TacTuDiChuyen:
             # Đang có mục tiêu thì được đứng rộng hơn (cùng vùng đứng đánh), không thì bám đúng khoảng cách theo sau
             nguongkeove = khoangcachtoidatheosau + (self._tinhtoannoikhoangcachdanhtheosau() if is_vuacomuctieu else 0.)
             tinhcach = self._laytinhcachtheosau() if is_tunhien else None
-            if tinhcach and not is_vuacomuctieu:
+            # Theo sau tự nhiên: đánh / buff xong mà họ vẫn đứng yên thì nán lại (giữ ngưỡng lúc đánh) thêm thời gian riêng theo tính cách,
+            # không quay về ngay. Ngưỡng lúc đánh nhớ lại vì hết mục tiêu người chơi thì khoảng cách theo sau còn bị trừ 1.5
+            # (_tinhtoankhoangcachtoidatheosauphuhop) => Vân Mộng Cốc buff xong ngưỡng tụt 4.5 ô một lúc
+            is_nanlai = False
+            if is_vuacomuctieu:
+                self._nguongkeovevuacomuctieu = nguongkeove
+            elif (tinhcach and not self._is_nguoitheosaudangdi and not self._is_dangvevitritheosau
+                  and time.time() - self._thoidiemcomuctieutheosau < THOIGIANGIUVUNGDANHSAUMUCTIEU + tinhcach["nanlai"]):
+                is_nanlai = True
+                nguongkeove = max(nguongkeove, self._nguongkeovevuacomuctieu)
+            if tinhcach and not is_vuacomuctieu and not is_nanlai:
                 # Mỗi nhân vật chịu ra xa thêm một chút khác nhau mới kéo về (không quá 40% khoảng cách theo sau)
                 nguongkeove += min(tinhcach["themnguong"], khoangcachtoidatheosau * 0.4)
             is_chotrephanung = False
@@ -1036,7 +1064,7 @@ class TacTuDiChuyen:
                     tenmt = self.moitruong.get_tendoituong(diachimuctieudangchon) if is_comuctieu else ""
                     self._logchotheosau("ngoài khoảng cách mà chưa tới ngưỡng kéo về",
                                         f"cách {khoangcachtheosau:.1f} ô > {khoangcachtoidatheosau:.1f}, ngưỡng {nguongkeove:.1f}"
-                                        f" ({'đang chọn ' + str(tenmt) if is_comuctieu else 'vừa có mục tiêu' if is_vuacomuctieu else '?'})"
+                                        f" ({'đang chọn ' + str(tenmt) if is_comuctieu else 'vừa có mục tiêu' if is_vuacomuctieu else 'nán lại sau khi đánh / buff' if is_nanlai else '?'})"
                                         f" | mình {self.moitruong.get_toado()} | người theo sau ({xtheosau}, {ytheosau})")
                 else:
                     self._logchotheosau("", is_im = True)
@@ -1228,6 +1256,10 @@ class TacTuDiChuyen:
             if khoangcach <= (nguongdung if idtv == self._idchaytoibuff else nguongbatdau):
                 continue
             viecs = [v for v in self._canbuffthanhvienxa(tenmonphai, info, uutien, idbando) if is_sansang(v[1])]
+            # Người đó đứng trong thành: không chạy tới để buff Ngân / Kim Châm, Cường Thể Thuật, Tiểu Chu Thiên, Hộ Thể Kim Cang
+            # (trong thành không buff các chiêu này, người dùng 2026-11-30)
+            if viecs and self.moitruong.get_is_trongnoithanh(x, y):
+                viecs = [v for v in viecs if v[1] not in KYNANGKHONGBUFFTRONGTHANHs]
             if not viecs:
                 continue
             hang, _, lydo = min(viecs, key = lambda v: v[0])
@@ -1290,6 +1322,67 @@ class TacTuDiChuyen:
         if self.moitruong.get_is_cungbando(info) and (info.get("x") or info.get("y")):
             return info.get("x"), info.get("y")
         return False
+
+    def _giucotheosaunhomgame(self):
+        # Đội ngũ đi theo bật (do ô này hay bấm tay) thì client chỉ đuổi theo người được theo, chuỗi bước bot ghi không chạy => bot
+        # không tiếp cận / đánh được (Thỏ + Ngốc 2026-12-01). Bot đang tự điều khiển (Tự động sử dụng kỹ năng / Theo sau) thì tắt cờ
+        # phía client; bot tạm ngưng (GM / người lạ / ẩn thân) hoặc tắt cả hai thì trả cờ để game kéo nhân vật theo nhóm
+        moitruong = self.moitruong
+        if self._is_dangthoatbot:
+            return
+        is_botdieukhien = (self._is_tudongsudungkynang or self._is_tudongtheosau) and not self.get_is_dangtamngung()
+        try:
+            if is_botdieukhien:
+                if moitruong.get_is_cotheosaunhomgame():
+                    moitruong.set_is_cotheosaunhomgame(False)
+                    if not self._is_datatcotheosaunhomgame:
+                        moitruong._inlog("[THEO SAU NHÓM GAME] bot đang điều khiển: tắt cờ Đội ngũ đi theo phía client (chuỗi bước bot mới chạy)")
+                    self._is_datatcotheosaunhomgame = True
+            elif self._is_datatcotheosaunhomgame:
+                self._is_datatcotheosaunhomgame = False
+                moitruong.set_is_cotheosaunhomgame(True)
+                moitruong._inlog("[THEO SAU NHÓM GAME] bot tạm ngưng / tắt điều khiển: bật lại cờ Đội ngũ đi theo")
+        except Exception as e:
+            moitruong._inlog(f"[THEO SAU NHÓM GAME] lỗi đổi cờ: {e}")
+
+    def action_tracotheosaunhomgame(self):
+        # Tắt bot (CuaSo.tatauto / TroChoiManager.stop_all) lúc bot đang giữ cờ Đội ngũ đi theo = 0: trả lại 1, không thì game không kéo
+        # nhân vật theo nhóm nữa (hiệu ứng 11 phía máy chủ vẫn còn, menu chuột phải hiện "Theo sau nhóm") tới khi vào nhóm lại.
+        # Khoá _giucotheosaunhomgame để vòng lặp còn chạy nốt không tắt cờ lần nữa trước khi tiến trình bị kill
+        self._is_dangthoatbot = True
+        if not self._is_datatcotheosaunhomgame:
+            return
+        self._is_datatcotheosaunhomgame = False
+        try:
+            self.moitruong.set_is_cotheosaunhomgame(True)
+            self.moitruong._inlog("[THEO SAU NHÓM GAME] tắt bot: trả cờ Đội ngũ đi theo")
+        except Exception as e:
+            self.moitruong._inlog(f"[THEO SAU NHÓM GAME] tắt bot: lỗi trả cờ: {e}")
+
+    def action_tudongtheosaunhomgame(self):
+        # Tự bật "Đội ngũ đi theo" của game ("team follow <ID>", hiệu ứng 11 HIEUUNGKYNANG_THEOSAUNHOM trên mình khi đang bật). Người dùng
+        # 2026-12-01: lúc bot tạm ngưng (GM / người lạ / ẩn thân) chỉ cái này giữ được nhân vật đi theo nhóm => gọi cả khi đang tạm ngưng.
+        # Theo người bot đang Theo sau nếu họ trong nhóm, không thì trưởng nhóm; không nhóm / mình là trưởng nhóm thì thôi.
+        # Bật rồi thì game giữ tới khi rời nhóm (người dùng 2026-12-01) => thường chỉ gửi 1 lần sau mỗi lần vào nhóm; chưa thấy hiệu ứng
+        # thì gửi lại cách nhau THOIGIANGUILAITHEOSAUNHOMGAME giây
+        self._giucotheosaunhomgame()
+        if not self._is_tudongtheosaunhomgame:
+            return
+        now = time.time()
+        if now - self._thoidiemguitheosaunhomgame < THOIGIANGUILAITHEOSAUNHOMGAME:
+            return
+        moitruong = self.moitruong
+        if not moitruong.get_is_dangnamtrongnhom() or moitruong.get_is_truongnhom():
+            return
+        if moitruong.get_is_cohieuungs({HIEUUNGKYNANG_THEOSAUNHOM}, True):
+            return
+        thanhviens = moitruong.get_danhsachidnguoichoithanhviennhoms()
+        idtheo = self._idmuctieutheosau if self._idmuctieutheosau in thanhviens else moitruong.get_idnguoichoitruongnhom()
+        if not idtheo or idtheo == moitruong.get_idnguoichoi():
+            return
+        if moitruong.action_thucthicaulenh2(f"team follow {idtheo}", delay = 0.):
+            self._thoidiemguitheosaunhomgame = now
+            moitruong._inlog(f"[THEO SAU NHÓM GAME] chưa có hiệu ứng Đội ngũ đi theo => team follow {idtheo}")
 
     def thietlap_muctieutheosau(self, idnguoichoi, tennguoichoi = ""):
         self._idmuctieutheosau = int(idnguoichoi or 0)
@@ -1872,7 +1965,7 @@ class TacTuDiChuyen:
             return f"Đi tới bản đồ {laytenbando(self._idbandocandi)} (bấm tay)"
         for is_dang, ten in ((self.get_is_danggiaodo, "Giao đồ"), (self.get_is_dangphangiai, "Give & phân giải"), (self.get_is_dangcatkho, "Cất kho"), (self.get_is_dangsumon, "Sư môn"),
                              (self.get_is_dangkeocap, "Kéo cấp"), (self.get_is_danglanglyson, None), (self.get_is_dangsugia, "Sư Gia"),
-                             (self.get_is_dangtapkich, "Tập Kích"), (self.get_is_matacdichuyen, "Mã Tặc"),
+                             (self.get_is_dangtapkich, "Tập Kích"), (self.get_is_chientruongdichuyen, "Chiến trường"), (self.get_is_matacdichuyen, "Mã Tặc"),
                              (self.get_is_danhvongdichuyen, "Danh Vọng"), (self.get_is_thienxudichuyen, "Thiên Xu Viện"),
                              (self.get_is_batbaothudichuyen, "Bắt bảo thú")):
             try:
@@ -2277,6 +2370,8 @@ class TacTuDiChuyen:
             "lechgoc": ngaunhien.uniform(-LECHGOCTHEOSAUTUNHIEN, LECHGOCTHEOSAUTUNHIEN),
             # Đi theo vết: lệch ngang vết bấy nhiêu ô (bên trái / phải theo thứ tự hàng chẵn / lẻ, _laydiemvettheosau)
             "lechngang": ngaunhien.uniform(*LECHNGANGTHEOSAUTUNHIEN),
+            # Đánh / buff xong nán lại bấy nhiêu giây khi người được theo sau đứng yên (action_tudongtheosau)
+            "nanlai": ngaunhien.uniform(*THOIGIANNANLAITHEOSAUTUNHIEN),
         }
         self._tinhcachtheosau = (idnguoichoi, tinhcach)
         return tinhcach
@@ -2643,6 +2738,14 @@ class TacTuDiChuyen:
         if self.get_is_dangtapkich():
             self._yeucautudo = self._xulytapkich()
             if self._tapkich and self._tapkich["chedo"] != "thanhvien":
+                return
+
+        # Chiến trường theo đội (tactu_hoatdong_xq): ngoài Chu Quốc / chiến trường thì tự về Chu Quốc; ở Chu Quốc action_tudongdichientruong
+        # tới Trương Quả Lão, trong trận thì Theo sau (thành viên) / điểm của phe như thường
+        if self.get_is_dangchientruong():
+            yeucau = self._xulychientruong()
+            if yeucau is not False:
+                self._yeucautudo = yeucau
                 return
 
         # Đoạt Bảo Mã Tặc (tactu_matac_xq): tìm NPC trên các bản đồ chọn, Khiêu chiến vào phó bản đánh, thay lộ trình điểm đánh

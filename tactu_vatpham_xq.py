@@ -10,7 +10,7 @@ import time
 import unicodedata
 
 from hangso_xq import *
-from luattuido_xq import tailuat, is_apdungnhanvat, timluat, VIEC_TINHANH, VIEC_PHONGYEU, timluatbao, timluatcatkho, timhanhdongnhat, HANHDONG_GIU, HANHDONG_BAN, HANHDONG_VUT, CHIKHI_TRIEUHOIBAOTHU, CHIKHI_KYNANGBAOTHU, \
+from luattuido_xq import nguongsinhlucdung, nguongnoilucdung, tachluattungmon, tailuat, is_apdungnhanvat, timluat, VIEC_TINHANH, VIEC_PHONGYEU, timluatbao, timluatcatkho, timhanhdongnhat, HANHDONG_GIU, HANHDONG_BAN, HANHDONG_VUT, CHIKHI_TRIEUHOIBAOTHU, CHIKHI_KYNANGBAOTHU, \
     NHAT_NHAT, NHAT_UUTIEN, NHAT_KHONGNHAT, NOI_BANDOPK, NOI_DANGPK, NOI_KHAIKHOANG, NOI_PHOBAN, NOI_KHONGPK
 from thongbao_xq import baosuco, LYDOTAMNGUNGTUXA
 from moitruong_xq import MoiTruong, DOUUTIEN_THAP, DOUUTIEN_KHANCAP, DOUUTIEN_CAO, SOLUONGDOITUONGXUNGQUANHTOIDA, tinh_is_huongmatvediem
@@ -75,6 +75,8 @@ GIANCACHKIEMTRAVEMUABU = 2.
 GIANCACHKIEMTRAVESUADO = 60.
 THOIGIANCHODOBENVESUADO = 3.
 THOIGIANCHOVESUADOLAI = 300.
+# Tự sửa đồ khi đứng gần NPC sửa đồ: độ bền trong bộ đệm chung mới hơn chừng này giây thì dùng luôn, khỏi desc lại
+TUOIDOBENSUAGANNPC = 30.
 # Bảo thú vật phẩm: dùng vật phẩm là công tắc (đang có thì thu hồi, chưa có thì gọi ra), con gọi ra cộng chỉ số cho chủ, chỉ số nào ghi
 # trong mô tả ("tăng 7% Ngoại Công cho chủ nhân", "gia tăng cho chủ nhân 7% Bạo Kích") => tra CHISONHANVAT_MAP ra ô cần theo dõi.
 # Game không lưu chủ của đối tượng bảo thú nên không nhận theo đối tượng (dễ nhầm con cùng tên của người khác): dùng vật phẩm rồi xem
@@ -298,6 +300,16 @@ class TacTuVatPham:
                     return tengoc
         return ten
 
+    def _is_dangdanhmuctieupk(self):
+        # Mục tiêu bot đang chọn hoặc mục tiêu đang chọn trong game (người chơi tự đánh) là người chơi khác nhóm; giữ thêm
+        # THOIGIANGIUPHAPBAOCAOCAP giây sau lần cuối thấy để không đổi qua lại khi mục tiêu chết / chọn lại
+        mt = self.moitruong
+        for diachi in (mt.get_diachicosothongtinnhanvatmuctieudangchon(), mt._get_diachicosothongtinnhanvatmuctieudangchon()):
+            if diachi and mt.get_idloainhanvat(diachi) == LOAIMUCTIEU_NGUOICHOIKHACNHOM:
+                self._thoidiemmuctieupkgannhat = time.time()
+                break
+        return time.time() - self._thoidiemmuctieupkgannhat < THOIGIANGIUPHAPBAOCAOCAP
+
     def _laytenphapbaocaocaptrongtui(self, tengocs, tenvatphamhanhtrangs):
         # Các tên Cao Cấp (theo thứ tự tengocs) của các món trong tengocs đang có trong túi
         return [ten for tengoc in tengocs for ten in sorted(tenvatphamhanhtrangs) if self._is_tenphapbaocaocap(ten, tengoc)]
@@ -491,8 +503,7 @@ class TacTuVatPham:
                 self._khihuyetphapbaotui_map.pop(iddeocu, None)
             khihuyet = self._khihuyetphapbaotui_map.get(iddoituong)
             self._khihuyetphapbaodeo = (iddoituong, khihuyet[0], khihuyet[1]) if khihuyet else None
-            # Món vừa đeo: kiểm tra độ bền ngay
-            self._thoidiemtruyvandobenphapbao = 0.
+            # Món vừa đeo: bộ đệm độ bền theo id món nên lượt sau tự desc ngay
             return True
         return False
 
@@ -517,14 +528,13 @@ class TacTuVatPham:
         # Đang đeo Trảo (xoay vòng theo khí huyết bật) thì desc dày hơn để biết sớm lúc hết khí huyết / đã đầy
         giancach = THOIGIANKIEMTRAKHIHUYETTRAO if self._is_xoayvongtrao and tenphapbaohientai in PHAPBAOTHEOMAU_TRAO \
             else THOIGIANKIEMTRADOBENPHAPBAO
-        if iddeo != self._idtruyvandobenphapbao or time.time() - self._thoidiemtruyvandobenphapbao > giancach:
-            if self.moitruong.action_truyvanmotatrangbi(VITRITRANGBI_PHAPBAO):
-                self._idtruyvandobenphapbao = iddeo
-                self._thoidiemtruyvandobenphapbao = time.time()
+        # Bộ đệm độ bền chung (theo id món: món vừa đeo chưa có số => desc ngay)
+        if self.moitruong.action_yeucaudobentrangbi((VITRITRANGBI_PHAPBAO,), giancach):
             return False
-        mota = re.sub(r'\x1b[a-zA-Z0-9]', '', self.moitruong.get_motavatphamhanhtrangcosan(VITRITRANGBI_PHAPBAO) or "")
-        if not mota.strip() or tenphapbaohientai not in mota.strip().split("\n")[0]:
+        kq = self.moitruong.get_dobentrangbi(VITRITRANGBI_PHAPBAO)
+        if not kq or kq[0] != iddeo:
             return False
+        mota = kq[2]
         khihuyet = self.moitruong.get_khihuyetphapbaomota(mota)
         if khihuyet:
             self._khihuyetphapbaodeo = (iddeo, khihuyet[0], khihuyet[1])
@@ -737,14 +747,20 @@ class TacTuVatPham:
                 if self._is_hettraodeomuccao and muc == 1 and any(ten in PHAPBAOTHEOMAU_TRAO for ten in tenphapbaocans) \
                         and not self._is_contraocokhihuyet(tenphapbaohientai):
                     tenphapbaocans = mucphapbaos[0]
-                # Bản Cao Cấp (người dùng 2026-11-26): đeo là mòn độ bền theo thời gian nên chỉ dùng khi đang bật PK.
+                # Bản Cao Cấp (người dùng 2026-11-26): đeo là mòn độ bền theo thời gian nên chỉ dùng khi đang bật PK và đánh người chơi.
                 # - Bật PK: mức cao / vừa ưu tiên bản Cao Cấp còn độ bền trong túi; đang đeo bản thường mà túi có Cao Cấp dùng được thì đổi.
                 #   Không có Cao Cấp (hoặc đều hỏng) thì dùng bản thường như cũ
                 # - Không bật PK: tenphapbaocans chỉ có bản thường => đang đeo Cao Cấp thì đổi về bản thường (túi không có thì giữ)
                 is_doicaocap = False
                 tencaocaps = []
-                if is_dangbatpk and muc < 2:
+                # Người dùng 2026-11-30: bật PK thôi chưa đủ, mục tiêu phải là người chơi (đánh quái thì bản thường)
+                if is_dangbatpk and muc < 2 and self._is_dangdanhmuctieupk():
                     tencaocaps = self._laytenphapbaocaocaptrongtui(tenphapbaocans, tenvatphamhanhtrangs)
+                    # Món Cao Cấp đang đeo không nằm trong túi: phải tính cả nó, không thì lượt sau danh sách chỉ còn bản thường
+                    # => đổi về bản thường rồi lại đổi lên Cao Cấp liên tục (log 364 Gạ 2026-11-30, Thỏ với Nhiếp Hồn Linh)
+                    if tenphapbaohientai and tenphapbaohientai not in tencaocaps \
+                            and any(self._is_tenphapbaocaocap(tenphapbaohientai, tengoc) for tengoc in tenphapbaocans):
+                        tencaocaps.insert(0, tenphapbaohientai)
                     if tencaocaps:
                         if tenphapbaohientai not in tencaocaps and not is_dangchodoiphapbao \
                                 and self._timphapbaoconbentrongtui(tencaocaps) is not None:
@@ -857,7 +873,8 @@ class TacTuVatPham:
         # mới xét lại; luật có điều kiện hiệu ứng thì cả lần kiểm tra hiệu ứng cũng tính (đọc bảng hiệu ứng tối đa mỗi "giancach" giây,
         # như mốc 2,5s viết cứng trước đây)
         tennhanvat = self._tennhanvatluattuido()
-        luats = [l for l in tailuat()["dung"] if is_apdungnhanvat(l, tennhanvat)]
+        # Luật "Chưa có hiệu ứng của chính món" tách thành từng món (mỗi món mốc giãn cách riêng)
+        luats = [m for l in tailuat()["dung"] if is_apdungnhanvat(l, tennhanvat) for m in tachluattungmon(l)]
         if not luats:
             return
         bayh = time.time()
@@ -881,9 +898,15 @@ class TacTuVatPham:
                 elif khoa == "theluc":
                     docs[khoa] = mt.get_thelucconlai()
                 elif khoa == "khongphobanrieng":
-                    # Phong Yêu Kính, Lăng Ly Sơn (3 tầng), Tập Kích Môn Phái: người chơi không muốn tốn thuốc ở đây
-                    docs[khoa] = idbandohientai in (BANDO_LANGLYSON1, BANDO_LANGLYSON2, BANDO_LANGLYSON3) \
+                    # Phong Yêu Kính, Lăng Ly Sơn (3 tầng), Tập Kích Môn Phái, Chiến trường (thêm 2026-12-01): người chơi không muốn tốn
+                    # thuốc ở đây
+                    docs[khoa] = idbandohientai in (BANDO_LANGLYSON1, BANDO_LANGLYSON2, BANDO_LANGLYSON3, BANDO_CHIENTRUONG) \
                         or self._is_trongphongyeu() or mt.get_is_bandotapkichmonphai()
+                elif khoa == "datinh":
+                    idhieuungs, _, macdinhdocloi, is_hieuungcoloi, _ = HIEUUNGLUATDUNG["co_datinh"]
+                    docs[khoa] = bool(mt.get_is_cohieuungs(idhieuungs, macdinhdocloi, is_hieuungcoloi = is_hieuungcoloi))
+                elif khoa == "muctieupk":
+                    docs[khoa] = self._is_muctieupkdiachi(mt.get_diachicosothongtinnhanvatmuctieudangchon())                         or self._is_muctieupkdiachi(mt._get_diachicosothongtinnhanvatmuctieudangchon())
             return docs[khoa]
 
         for luat in luats:
@@ -903,11 +926,20 @@ class TacTuVatPham:
                 continue
             if luat["monphai"] and tenmonphai not in luat["monphai"]:
                 continue
-            if luat["chikhidanh"] and not self._is_tudongsudungkynang:
+            # "danhchipk": 2 điều kiện đánh chỉ xét lúc Đang PK
+            is_xetdanh = not luat["danhchipk"] or vungdung == NOI_DANGPK
+            if is_xetdanh and luat["chikhidanh"] and not self._is_tudongsudungkynang:
                 continue
-            if luat["sinhluc"] and not phantramsinhlucconlai < luat["sinhluc"]:
+            # Mục tiêu PK: mục tiêu bot đang đánh hoặc mục tiêu đang chọn trong game (người chơi tự chọn) là người chơi / bảo thú;
+            # mục tiêu quái hay không có mục tiêu thì không dùng (buff lúc không có ai để PK là phí, người dùng 2026-11-30)
+            if is_xetdanh and luat["chikhimuctieupk"] and not doc("muctieupk"):
                 continue
-            if luat["noiluc"] and not doc("noiluc") < luat["noiluc"]:
+            # Ngưỡng sinh lực: riêng khi đang Dã Tính / riêng theo nơi / chung (luattuido_xq.nguongsinhlucdung)
+            nguongsinhluc = nguongsinhlucdung(luat, vungdung, luat["sinhlucdatinh"] and doc("datinh"), tenmonphai)
+            if nguongsinhluc and not phantramsinhlucconlai < nguongsinhluc:
+                continue
+            nguongnoiluc = nguongnoilucdung(luat, vungdung)
+            if nguongnoiluc and not doc("noiluc") < nguongnoiluc:
                 continue
             if luat["matsinhluc"] and not doc("matsinhluc") >= luat["matsinhluc"]:
                 continue
@@ -919,10 +951,13 @@ class TacTuVatPham:
                 continue
             # Hiệu ứng: tích nhiều điều kiện thì phải đủ hết (như các điều kiện khác của luật)
             is_duhieuung = True
+            # Luật "Chưa có hiệu ứng X" (Huyết Thạch, Pháp Lực Thạch, Ngân Hạnh Tử...): dùng món để có hiệu ứng X
+            is_luatthieuhieuung = False
             for mahieuung in luat["hieuung"]:
                 idhieuungs, is_canco, macdinhdocloi, is_hieuungcoloi, is_giannhip = HIEUUNGLUATDUNG[mahieuung]
                 if is_giannhip:
                     self._thoidiemluatdung[khoa] = bayh
+                    is_luatthieuhieuung = is_luatthieuhieuung or not is_canco
                 is_co = bool(self.moitruong.get_is_cohieuungs(idhieuungs, macdinhdocloi, is_hieuungcoloi = is_hieuungcoloi))
                 # Bất Động dùng chung mã 9002 với Choáng / Hôn Mê nên không nằm trong bảng mã: Khu Ma Tán / Thanh Tâm Đơn giải được
                 # (người dùng 2026-11-17)
@@ -930,13 +965,46 @@ class TacTuVatPham:
                     is_co = self.moitruong.get_is_nhanvatbibatdong()
                 if is_co != is_canco:
                     is_duhieuung = False
+                    if is_giannhip and not is_canco:
+                        # Hiệu ứng đã hiện: món của luật này dùng có tác dụng, xoá đếm "dùng mà không có hiệu ứng"
+                        for ten in map(cattenhanhtrang, luat["vatpham"]):
+                            self._lichsudungkhonghieuung.pop(ten, None)
                     break
             if not is_duhieuung:
                 continue
+            if is_luatthieuhieuung:
+                vatphams = [ten for ten in vatphams if not self._is_chandungkhonghieuung(ten, bayh)]
+                if not vatphams:
+                    continue
             tendadung = self._sudungvatphamhoi(vatphams, co)
             if tendadung:
                 self._thoidiemluatdung[khoa] = time.time()
                 self._thoidiemluatdung[("cho", tendadung)] = time.time() + luat["giancach"]
+                if is_luatthieuhieuung:
+                    self._lichsudungkhonghieuung.setdefault(tendadung, []).append(time.time())
+
+    def _is_chandungkhonghieuung(self, ten, bayh):
+        # Log 364 2026-11-29 22:12: Ngân Hạnh Tử + Xá Lợi Tử dùng mỗi ~2.7s mà hiệu ứng 1808 / 1811 không bao giờ hiện trên client,
+        # bảng hiệu ứng client tụt 11 -> 4 -> 2 ô, chiêu buff Tiểu Chu Thiên gửi 3 lần vẫn sẵn sàng; máy chủ vẫn giữ hiệu ứng
+        # (client lệch máy chủ, đăng nhập lại mới hết). Client chỉ có 20 ô hiệu ứng (NV_HIEUUNG 0x1638 + 20 x 0x13C = 0x2EE8 là ô
+        # số lượng): đầy 20 thì gói thêm hiệu ứng bị bỏ cả phần còn lại (xq+0x5321, xq+0x4E73, xq+0x751F) => máy chủ có mà client
+        # không biết. Dùng SOLANDUNGKHONGHIEUUNG lần trong THOIGIANXETDUNGKHONGHIEUUNG giây mà hiệu ứng không hiện thì thôi dùng
+        # món đó THOIGIANCHANDUNGKHONGHIEUUNG giây (đỡ phí thuốc), ghi log để biết mà đăng nhập lại
+        lichsu = [t for t in self._lichsudungkhonghieuung.get(ten, ()) if bayh - t < THOIGIANXETDUNGKHONGHIEUUNG]
+        if lichsu:
+            self._lichsudungkhonghieuung[ten] = lichsu
+        else:
+            self._lichsudungkhonghieuung.pop(ten, None)
+        if len(lichsu) < SOLANDUNGKHONGHIEUUNG:
+            return False
+        self._lichsudungkhonghieuung.pop(ten, None)
+        self._thoidiemluatdung[("cho", ten)] = bayh + THOIGIANCHANDUNGKHONGHIEUUNG
+        hieuungs = self.moitruong.get_danhsachhieuungnhanvats()
+        self.moitruong._inlog("[DÙNG VẬT PHẨM] {}: dùng {} {} lần trong {:.0f}s mà hiệu ứng không hiện => thôi dùng {:.0f}s. "
+                              "Client có thể lệch máy chủ (bảng hiệu ứng client tối đa {} ô), nên đăng nhập lại | hiệu ứng client ({}): {}".format(
+            self.moitruong.get_tendoituong(), ten, len(lichsu), THOIGIANXETDUNGKHONGHIEUUNG, THOIGIANCHANDUNGKHONGHIEUUNG,
+            SOLUONGHIEUUNGNHANVATTOIDA, len(hieuungs), [h[0] for h in hieuungs]))
+        return True
 
     def _sudungvatphamhoi(self, tenvatphams, co):
         # Dùng món đầu tiên còn trong hành trang mà client báo đã hết thời gian hồi; trả về tên món đã gửi được lệnh dùng, None nếu không
@@ -1433,6 +1501,297 @@ class TacTuVatPham:
             self._luongmuatranbaokho.start()
             return
 
+    def action_tudongmobaohop(self):
+        # Tự mở Bảo Hộp (BAOHOPCHIAKHOA_MAP: Thanh Đồng / Tử Kim): mỗi GIANCACHKIEMTRAMOBAOHOP giây xem túi có hộp không, có thì chạy luồng
+        # riêng (_mobaohop: mua thiếu chìa ở Trân Bảo Khố, mở từng hộp mất ~12s, không chặn vòng chính). Đang mua bù Trân Bảo Khố / đang có
+        # menu hội thoại (việc khác nói chuyện NPC) / chết / túi đầy thì để lượt sau. Niết Bàn chưa mua Trân Bảo Khố tự động được
+        if not self._is_tudongmobaohop or not IS_MOBAOHOPDUOC:
+            return
+        for luong in (self._luongmobaohop, self._luongmuatranbaokho):
+            if luong is not None and luong.is_alive():
+                return
+        thoidiemhientai = time.time()
+        if thoidiemhientai - self._thoidiemkiemtramobaohop < GIANCACHKIEMTRAMOBAOHOP:
+            return
+        self._thoidiemkiemtramobaohop = thoidiemhientai
+        moitruong = self.moitruong
+        if moitruong.is_nietban or moitruong.get_is_nhanvatdachet() or moitruong.get_is_danghiencuasotuychon():
+            return
+        soluongtheoten = moitruong.get_soluongvatphamhanhtrangtheoten()
+        if not soluongtheoten:
+            return
+        from nhiemvu_xq import is_trungtenvatpham
+        hops = [(tenhop, tenchia) for tenhop, tenchia in BAOHOPCHIAKHOA_MAP.items()
+                if any(sl > 0 and is_trungtenvatpham(ten, tenhop) for ten, sl in soluongtheoten.items())]
+        if not hops:
+            return
+        if moitruong.get_sootronghanhtrang() <= 0:
+            if thoidiemhientai - self._thoidiembaodaytuimobaohop > 600.:
+                self._thoidiembaodaytuimobaohop = thoidiemhientai
+                moitruong._inlog(f"[MỞ BẢO HỘP] túi đầy, chưa mở {', '.join(h for h, _ in hops)}")
+            return
+        self._luongmobaohop = threading.Thread(target = self._mobaohop, args = (hops,), daemon = True)
+        self._luongmobaohop.start()
+
+    def _mobaohop(self, hops):
+        try:
+            for tenhop, tenchia in hops:
+                if not self._mobaohoptheoloai(tenhop, tenchia):
+                    break
+        except Exception as loi:
+            self.moitruong._inlog(f"[MỞ BẢO HỘP] lỗi: {loi!r}")
+
+    def _timvatphamtheoten(self, tenvatpham):
+        # (id món đầu tiên khớp tên trong túi, tổng số lượng khớp tên); (0, None) nếu không đọc được túi
+        from nhiemvu_xq import is_trungtenvatpham
+        moitruong = self.moitruong
+        soluongo = moitruong.get_soluongvatphamhanhtrangtoida() + 1
+        tens = moitruong.get_danhsachtenvatphamhanhtrang()
+        ids = moitruong._docdanhsachidvatphamhanhtrang(soluongo)
+        soluongtheoten = moitruong.get_soluongvatphamhanhtrangtheoten()
+        if soluongtheoten is None or len(tens) != len(ids):
+            return 0, None
+        idmon = next((i for ten, i in zip(tens, ids) if i and ten and is_trungtenvatpham(ten, tenvatpham)), 0)
+        return idmon, sum(sl for ten, sl in soluongtheoten.items() if is_trungtenvatpham(ten, tenvatpham))
+
+    def _chocuasobaohop(self, dieukien, thoigian):
+        # Chờ tới khi trạng thái cửa sổ Bảo Hộp (moitruong.get_cuasobaohop) thoả dieukien, tối đa thoigian giây. Trả (đạt?, trạng thái cuối)
+        hethan = time.time() + thoigian
+        while True:
+            trangthai = self.moitruong.get_cuasobaohop()
+            if trangthai and dieukien(trangthai):
+                return True, trangthai
+            if time.time() >= hethan:
+                return False, trangthai
+            time.sleep(0.2)
+
+    @staticmethod
+    def _is_baohopchocongdo(trangthai):
+        # Máy chủ đã báo món trúng mà hoạt ảnh quay chưa dừng: đồ còn nằm chờ trong cửa sổ, đóng / đặt lại cửa sổ lúc này là mất đồ phía client
+        return bool(trangthai and trangthai["hien"] and trangthai["chocong"] and not trangthai["dadung"])
+
+    @staticmethod
+    def _motacuasobaohop(t):
+        return (f"hiện {t['hien']} chế độ {t['chedo']} hộp {t['idhop']:x} chờ chìa {t['chochia']} khung {t['khung']} quay {t['dangquay']} "
+                f"kết quả {t['cokq']} dừng {t['dadung']} chờ cộng {t['chocong']} ô trúng {t['otrung']} ô chạy {t['ochay']} món chờ {t['sodocho']}") if t else "chưa có cửa sổ"
+
+    def _mo1baohop(self, idhop, idchia, tenhop):
+        # Mở 1 hộp theo trạng thái cửa sổ Bảo Hộp (xem moitruong.get_cuasobaohop), không chờ mù: trước đây chờ cố định rồi "use" hộp kế
+        # lúc vòng quay chưa dừng => gói hiện cửa sổ đặt lại hình hộp, đồ trúng kẹt ở máy chủ, phải đăng nhập lại (1041 2026-11-30 21:08).
+        # 1. Còn đồ chờ cộng từ lần trước thì chờ hoạt ảnh dừng. 2. "use <hộp>#" -> chờ cửa sổ hiện đúng hộp. 3-5. _quaybaohop.
+        # "use" không ra hộp mà cửa sổ còn giữ 1 hộp khác đã mất khỏi túi = phiên mở dở ở máy chủ (đã nhận chìa, chưa quay: 1041 21:25 bot
+        # gửi bỏ chìa mà không bấm quay, 21:38 mọi "use" sau đó bị bỏ qua) => quay nốt hộp đó (_quaybaohop không gửi bỏ chìa) để lấy thưởng
+        moitruong = self.moitruong
+        inlog = moitruong._inlog
+        mota = self._motacuasobaohop
+        # Chưa có cửa sổ (nhân vật chưa mở hộp nào từ lúc vào game; 364 21:41 kẹt chờ 40s vì coi None là còn chờ) = không có đồ chờ
+        dat, trangthai = True, moitruong.get_cuasobaohop()
+        if self._is_baohopchocongdo(trangthai):
+            self._suavongquaykhongdung(trangthai)
+            dat, trangthai = self._chocuasobaohop(lambda t: not self._is_baohopchocongdo(t), THOIGIANCHODUNGVONGQUAYBAOHOP)
+            if dat:
+                # Xong đồ của lần trước (vd phiên mở dở 1041 21:43): dừng lượt này để người dùng xem túi, lần sau mới mở hộp mới
+                inlog(f"[MỞ BẢO HỘP] vòng quay lần trước đã dừng, đồ chờ đã cộng vào túi ({mota(trangthai)}); dừng, bấm lại để mở hộp mới")
+                time.sleep(1.)
+                moitruong.action_dongcuasobaohop()
+                return False
+        if not dat:
+            inlog(f"[MỞ BẢO HỘP] đồ lần trước vẫn chờ cộng sau {THOIGIANCHODUNGVONGQUAYBAOHOP:.0f}s ({mota(trangthai)}), không mở tiếp")
+            return False
+        if not self._donocuoitui1():
+            return False
+        moitruong.action_thucthicaulenh2(f"use {idhop:x}#", delay = 0., is_khancap = True)
+        dat, trangthai = self._chocuasobaohop(lambda t: t["hien"] and t["idhop"] == idhop and t["chedo"] != CHEDOVONGQUAYBAOHOP,
+                                              THOIGIANCHODUNGBAOHOP)
+        if not dat:
+            iddo = trangthai["idhop"] if trangthai else 0
+            if iddo and iddo != idhop and not self._is_idtronghanhtrang(iddo):
+                inlog(f"[MỞ BẢO HỘP] \"use {idhop:x}#\" không ra hộp, cửa sổ còn hộp {iddo:x} đã mất khỏi túi ({mota(trangthai)}): "
+                      f"phiên mở dở ở máy chủ, quay nốt hộp đó")
+                self._quaybaohop(iddo, None)
+                return False
+            inlog(f"[MỞ BẢO HỘP] \"use {idhop:x}#\" mà hình hộp không hiện ({mota(trangthai)}), dừng")
+            return False
+        inlog(f"[MỞ BẢO HỘP] hộp hiện: {mota(trangthai)}")
+        time.sleep(0.5)
+        return self._quaybaohop(idhop, idchia)
+
+    def _suavongquaykhongdung(self, trangthai):
+        # Ô trúng +0x4B4 ngoài 1..8 thì vòng quay không bao giờ dừng (xem moitruong.action_sualotrungbaohop): sửa cho dừng để đồ vào túi
+        if trangthai and trangthai["dangquay"] and trangthai["cokq"] and not trangthai["dadung"] and not 1 <= trangthai["otrung"] <= 8:
+            otrung = self.moitruong.action_sualotrungbaohop()
+            self.moitruong._inlog(f"[MỞ BẢO HỘP] ô trúng {trangthai['otrung']} không có trên vòng quay (quay mãi), đặt lại ô {otrung} "
+                                  f"cho vòng quay dừng ({trangthai['sodocho']} món chờ cộng)")
+
+    def _donocuoitui1(self):
+        # Người dùng 2026-11-30: trước khi quay, SOOCUOITUI1TRONGKHIQUAY ô cuối túi 1 phải trống: món nào ở đó thì chuyển sang túi khác còn
+        # ô trống ("move <id># to <túi>", chỉ rơi vào ô trống). Không đủ chỗ thì không quay, báo lỗi. Trả True nếu các ô đó đã trống
+        moitruong = self.moitruong
+        dungluongs = moitruong.get_dungluongtuihanhtrangs() or [SOLUONGOMOITUI] * SOLUONGTUIHANHTRANG
+        soluongo = moitruong.get_soluongvatphamhanhtrangtoida() + 1
+        ids = moitruong._docdanhsachidvatphamhanhtrang(soluongo)
+        ocuois = [o for o in range(max(0, dungluongs[0] - SOOCUOITUI1TRONGKHIQUAY), dungluongs[0]) if o < len(ids) and ids[o]]
+        if not ocuois:
+            return True
+        vitrimos = set(moitruong.get_danhsachvitrimohanhtrang())
+        trongtheotui = {}
+        for o in vitrimos:
+            tui = o // SOLUONGOMOITUI
+            if tui > 0 and o < len(ids) and not ids[o]:
+                trongtheotui[tui] = trongtheotui.get(tui, 0) + 1
+        if sum(trongtheotui.values()) < len(ocuois):
+            thongbao = (f"Mở Bảo Hộp: {len(ocuois)} ô cuối túi 1 có đồ mà túi khác chỉ còn {sum(trongtheotui.values())} ô trống, "
+                        f"không quay")
+            moitruong._inlog(f"[MỞ BẢO HỘP] {thongbao}")
+            canhbao(moitruong, thongbao, is_block = False)
+            return False
+        for o in ocuois:
+            tui = max(trongtheotui, key = lambda t: trongtheotui[t])
+            trongtheotui[tui] -= 1
+            moitruong.action_dichuyenvatphamsanghanhtrangkhac(ids[o], tui + 1, delay = 0., is_guingay = True)
+            moitruong._inlog(f"[MỞ BẢO HỘP] chuyển {moitruong.get_tenvatphamhanhtrang(o) or hex(ids[o])} ở ô {o + 1} túi 1 sang túi {tui + 1}")
+            time.sleep(0.6)
+        hethan = time.time() + 3.
+        while time.time() < hethan:
+            ids = moitruong._docdanhsachidvatphamhanhtrang(soluongo)
+            if not any(ids[o] for o in ocuois if o < len(ids)):
+                return True
+            time.sleep(0.3)
+        thongbao = "Mở Bảo Hộp: chuyển đồ ở ô cuối túi 1 sang túi khác không được, không quay"
+        moitruong._inlog(f"[MỞ BẢO HỘP] {thongbao}")
+        canhbao(moitruong, thongbao, is_block = False)
+        return False
+
+    def _is_idtronghanhtrang(self, iddoituong):
+        moitruong = self.moitruong
+        return iddoituong in moitruong._docdanhsachidvatphamhanhtrang(moitruong.get_soluongvatphamhanhtrangtoida() + 1)
+
+    def _quaybaohop(self, idhop, idchia):
+        # 3. Chạy hoạt ảnh mở nắp như cú bấm chuột của client (action_batdauhoatanhmohop) TRƯỚC, thấy khung hình +0xDC đổi mới gửi
+        # "openbox <chìa># <hộp>#" (lúc máy chủ trừ hộp + chìa; 21:25 mất 1 hộp vì gửi mà cửa sổ không chạy hoạt ảnh); không đổi thì trả
+        # cửa sổ về như cũ, không gửi gì. idchia None = phiên mở dở (máy chủ đã nhận chìa): hiện lại cửa sổ, không gửi lệnh bỏ chìa.
+        # 4. Chờ chế độ vòng quay (+0xD4 = 3), không có thì KHÔNG bấm quay. 5. "openbox" -> chờ món trúng (+0x4CB) rồi hoạt ảnh dừng (+0x4CA)
+        # cho đồ vào túi client, đóng cửa sổ. Trả True nếu xong
+        moitruong = self.moitruong
+        inlog = moitruong._inlog
+        mota = self._motacuasobaohop
+        trangthai = moitruong.get_cuasobaohop()
+        if idchia is None and trangthai and not trangthai["hien"]:
+            moitruong.action_hiencuasobaohop()
+            dat, trangthai = self._chocuasobaohop(lambda t: t["hien"], 3.)
+            inlog(f"[MỞ BẢO HỘP] hiện lại cửa sổ hộp {idhop:x}: {mota(trangthai)}")
+            if not dat:
+                return False
+        if trangthai and trangthai["chedo"] != CHEDOVONGQUAYBAOHOP:
+            khungtruoc = trangthai["khung"]
+            if not moitruong.action_batdauhoatanhmohop():
+                inlog("[MỞ BẢO HỘP] không đặt được hoạt ảnh mở hộp, không gửi openbox, dừng")
+                return False
+            dat, trangthai = self._chocuasobaohop(lambda t: t["khung"] != khungtruoc or t["chedo"] == CHEDOVONGQUAYBAOHOP, 2.)
+            if not dat:
+                moitruong.action_huyhoatanhmohop()
+                inlog(f"[MỞ BẢO HỘP] hoạt ảnh mở nắp không chạy ({mota(trangthai)}), KHÔNG gửi openbox (hộp + chìa còn nguyên), dừng")
+                return False
+            inlog(f"[MỞ BẢO HỘP] hoạt ảnh mở nắp chạy (khung {khungtruoc} -> {trangthai['khung']})")
+            if idchia is not None:
+                moitruong.action_thucthicaulenh2(f"openbox {idchia:x}# {idhop:x}#", delay = 0., is_khancap = True)
+            dat, trangthai = self._chocuasobaohop(lambda t: t["hien"] and t["chedo"] == CHEDOVONGQUAYBAOHOP, THOIGIANCHOVONGQUAYBAOHOP)
+            if not dat:
+                inlog(f"[MỞ BẢO HỘP] không ra vòng quay ({mota(trangthai)}), không bấm quay, dừng")
+                return False
+        inlog(f"[MỞ BẢO HỘP] vòng quay hiện: {mota(trangthai)}")
+        # Chờ máy chủ gửi đủ các ô vòng quay như người bấm tay (bấm nút quay sau 3~6s)
+        time.sleep(1.5)
+        moitruong.action_xoachocongbaohop()
+        moitruong.action_thucthicaulenh2("openbox", delay = 0., is_khancap = True)
+        dat, trangthai = self._chocuasobaohop(lambda t: t["chocong"] or not t["hien"], THOIGIANCHOKETQUABAOHOP)
+        if not dat or not trangthai["chocong"]:
+            inlog(f"[MỞ BẢO HỘP] bấm quay mà không có kết quả ({mota(trangthai)}), dừng")
+            return False
+        inlog(f"[MỞ BẢO HỘP] máy chủ báo món trúng, chờ vòng quay dừng: {mota(trangthai)}")
+        time.sleep(1.)
+        self._suavongquaykhongdung(moitruong.get_cuasobaohop())
+        dat, trangthai = self._chocuasobaohop(lambda t: t["dadung"] or not t["hien"], THOIGIANCHODUNGVONGQUAYBAOHOP)
+        if not dat or not trangthai["dadung"]:
+            inlog(f"[MỞ BẢO HỘP] vòng quay chưa dừng / cửa sổ bị đóng giữa chừng ({mota(trangthai)}): đồ có thể chưa vào túi client, dừng")
+            return False
+        inlog(f"[MỞ BẢO HỘP] vòng quay dừng, đồ vào túi: {mota(trangthai)}")
+        time.sleep(1.)
+        moitruong.action_dongcuasobaohop()
+        return True
+
+    def action_mothu1baohop(self):
+        # Nút "Mở thử 1 Bảo Hộp" (tab Khác): mở đúng 1 hộp của loại đầu tiên có trong túi, kể cả khi IS_MOBAOHOPDUOC khoá, để thử từng
+        # bước có log (người dùng 2026-11-30 sau khi mất hộp: chỉ thử 1 hộp)
+        for luong in (self._luongmobaohop, self._luongmuatranbaokho):
+            if luong is not None and luong.is_alive():
+                self.moitruong._inlog("[MỞ BẢO HỘP] đang bận mở / mua, bỏ lệnh mở thử")
+                return
+        soluongtheoten = self.moitruong.get_soluongvatphamhanhtrangtheoten() or {}
+        from nhiemvu_xq import is_trungtenvatpham
+        hops = [(h, c) for h, c in BAOHOPCHIAKHOA_MAP.items() if any(sl > 0 and is_trungtenvatpham(t, h) for t, sl in soluongtheoten.items())]
+        if not hops:
+            self.moitruong._inlog("[MỞ BẢO HỘP] mở thử: không có Bảo Hộp trong túi")
+            return
+
+        def mo():
+            try:
+                self.moitruong._inlog(f"[MỞ BẢO HỘP] mở thử 1 {hops[0][0]}")
+                self._mobaohoptheoloai(hops[0][0], hops[0][1], toida = 1)
+            except Exception as loi:
+                self.moitruong._inlog(f"[MỞ BẢO HỘP] lỗi mở thử: {loi!r}")
+
+        self._luongmobaohop = threading.Thread(target = mo, daemon = True)
+        self._luongmobaohop.start()
+
+    def _mobaohoptheoloai(self, tenhop, tenchia, toida = None):
+        # Mở hết hộp tenhop trong túi. Chìa mở tới đâu mua tới đó (người dùng 2026-11-30: không mua hàng loạt): túi hết chìa thì mua đúng
+        # 1 chìa ở Trân Bảo Khố rồi mở 1 hộp; mua hụt / không đủ KNB thì THOIGIANCHOKHONGDUKNB giây sau mới mua lại. Mỗi hộp: "use <hộp>#" ->
+        # "openbox <chìa>#  <hộp>#" -> "openbox" (nút quay) như bấm tay, chờ vòng quay dừng rồi đếm lại hộp; hộp không giảm thì dừng cả lượt
+        # (lệnh không ăn), lượt kiểm tra sau thử lại. Trả False nếu nên dừng cả lượt (tắt ô, chết, túi đầy, mở không được)
+        # toida: mở nhiều nhất chừng này hộp (mở thử), chạy cả khi ô Tự mở tắt
+        moitruong = self.moitruong
+        damo = 0
+        while (self._is_tudongmobaohop or toida) and (not toida or damo < toida):
+            if moitruong.get_is_nhanvatdachet() or moitruong.get_sootronghanhtrang() <= 0:
+                moitruong._inlog(f"[MỞ BẢO HỘP] {'chết' if moitruong.get_is_nhanvatdachet() else 'túi đầy'}, dừng (đã mở {damo} {tenhop})")
+                return False
+            idhop, sohop = self._timvatphamtheoten(tenhop)
+            idchia, sochia = self._timvatphamtheoten(tenchia)
+            if idhop and not idchia and (toida or time.time() >= self._thoidiemchomuachiakhoa_map.get(tenchia, 0.)):
+                damua, knb = moitruong.action_muavatphamtranbaokho(tenchia, 1)
+                moitruong._inlog(f"[MỞ BẢO HỘP] còn {sohop} {tenhop}, hết chìa: mua 1 {tenchia}, được "
+                                 f"{damua if damua is not None else '?'}, KNB còn {knb if knb is not None else '?'}")
+                # Chìa có thể vào túi trễ hơn lúc đếm (1041 21:05:08: KNB đã trừ mà túi 0 -> 0, 3 phút sau mới thấy chìa) => chờ thêm
+                # tối đa 6s; vẫn không có mà KNB không trừ (mua hụt thật) mới chờ lâu
+                hethan = time.time() + 6.
+                idchia = 0
+                while time.time() < hethan:
+                    time.sleep(0.5)
+                    idchia, sochia = self._timvatphamtheoten(tenchia)
+                    if idchia:
+                        break
+                # Hụt mà KNB còn đủ (1041 21:51: không thấy gói hỏi mua 2s, còn 193 KNB) thì chỉ chờ chút rồi mua lại; thiếu KNB mới chờ lâu
+                if not idchia and not damua:
+                    is_thieuknb = knb is not None and knb < KNBDUMUACHIAKHOA
+                    self._thoidiemchomuachiakhoa_map[tenchia] = time.time() + (THOIGIANCHOKHONGDUKNB if is_thieuknb else THOIGIANCHOMUALAICHIAKHOA)
+            if not idhop or not idchia:
+                if idhop:
+                    moitruong._inlog(f"[MỞ BẢO HỘP] không có {tenchia} (mua không được), còn {sohop} {tenhop} chưa mở (đã mở {damo})")
+                elif damo:
+                    moitruong._inlog(f"[MỞ BẢO HỘP] mở xong {damo} {tenhop}")
+                return True
+            if not self._mo1baohop(idhop, idchia, tenhop):
+                return False
+            _, sohopsau = self._timvatphamtheoten(tenhop)
+            if sohopsau is not None and sohop is not None and sohopsau >= sohop:
+                moitruong._inlog(f"[MỞ BẢO HỘP] gửi lệnh mở {tenhop} (hộp {idhop:x}, chìa {idchia:x}) mà số hộp không giảm "
+                                 f"({sohop} -> {sohopsau}), dừng lượt này (đã mở {damo})")
+                return False
+            damo += 1
+            moitruong._inlog(f"[MỞ BẢO HỘP] mở 1 {tenhop}, còn {sohopsau} hộp, {max(0, (sochia or 1) - 1)} chìa")
+        return False
+
     def _is_canvemuabu(self):
         # Đang farm mà có món mua bù còn <= "thapnhat": phát âm, trả về True để luồng về bán rác chạy về Tân Thủ Thôn (mua ở
         # action_tudongmuavatpham, chờ mua ở _xulychomuabu). Đang ở Tân Thủ Thôn thì action_tudongmuavatpham tự mua, khỏi về
@@ -1469,10 +1828,11 @@ class TacTuVatPham:
             if thoidiemhientai - self._thoidiemkiemtravesuado < GIANCACHKIEMTRAVESUADO:
                 return False
             self._thoidiemkiemtravesuado = thoidiemhientai
-            if moitruong.action_truyvandobentrangbi():
-                self._thoidiemtruyvandobenvesua = thoidiemhientai
+            # Bộ đệm độ bền chung: số còn mới (nhãn ô / giám sát vừa desc) thì không desc nữa, lượt sau đọc luôn
+            moitruong.action_yeucaudobentrangbi(VITRITRANGBISUADUOCs, GIANCACHKIEMTRAVESUADO)
+            self._thoidiemtruyvandobenvesua = thoidiemhientai
             return False
-        dobens = moitruong.get_dobentrangbisuaduocs()
+        dobens = moitruong.get_dobentrangbisuaduocs(GIANCACHKIEMTRAVESUADO + THOIGIANCHODOBENVESUADO)
         if None in dobens.values() and thoidiemhientai - self._thoidiemtruyvandobenvesua < THOIGIANCHODOBENVESUADO:
             return False
         self._thoidiemtruyvandobenvesua = 0.
@@ -1775,14 +2135,16 @@ class TacTuVatPham:
         # Có món sửa được (nón, hạng liên, vũ khí, áo, yêu đới, giày) bị giảm độ bền không, để khỏi gửi repair khi đồ còn nguyên.
         # Không chặn luồng: lần đầu desc các món rồi trả None (đang chờ mô tả), gọi lại sau đó mới có True/False.
         # Món nào hết giờ chờ vẫn không đọc được độ bền thì coi như cần sửa (như trước đây luôn sửa)
+        # Bộ đệm độ bền chung: số mới hơn TUOIDOBENSUAGANNPC giây thì dùng luôn (vừa gửi sửa thì bộ đệm bị làm cũ => desc lại)
         thoidiemhientai = time.time()
         if not self._thoidiemtruyvandobengannhat or thoidiemhientai - self._thoidiemtruyvandobengannhat > thoigianchotoida * 2:
-            if not self.moitruong.action_truyvandobentrangbi():
+            if not self.moitruong.get_dobentrangbisuaduocs():
                 self._thoidiemtruyvandobengannhat = 0.
                 return False
             self._thoidiemtruyvandobengannhat = thoidiemhientai
-            return None
-        dobens = self.moitruong.get_dobentrangbisuaduocs()
+            if self.moitruong.action_yeucaudobentrangbi(VITRITRANGBISUADUOCs, TUOIDOBENSUAGANNPC):
+                return None
+        dobens = self.moitruong.get_dobentrangbisuaduocs(TUOIDOBENSUAGANNPC + thoigianchotoida)
         if None in dobens.values() and thoidiemhientai - self._thoidiemtruyvandobengannhat < thoigianchotoida:
             return None
         self._thoidiemtruyvandobengannhat = 0.

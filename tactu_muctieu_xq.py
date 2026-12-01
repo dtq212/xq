@@ -228,6 +228,10 @@ class TacTuMucTieu:
         if is_moixuathien and not is_bochomoixuathien:
             return False
 
+        # Chiến trường: chỉ đánh boss cuối / boss cuối đánh sau cùng theo chế độ đội (tactu_hoatdong_xq._is_bomuctieuchientruong)
+        if self._is_bomuctieuchientruong(diachidoituong):
+            return False
+
         tendoituong = self.moitruong.get_tendoituong(diachidoituong)
         if tendoituong in TENMUCTIEUKHONGTANCONGs or self.moitruong.get_is_quairiengnguoikhac(tendoituong):
             return False
@@ -623,18 +627,6 @@ class TacTuMucTieu:
                 return True
         return True
 
-    def get_is_duocdanhthanhantoan(self):
-        # Tân Thủ Thôn / Chu Quốc (BANDOKHONGTANCONGs) vốn không chọn mục tiêu, không ra chiêu. Ngoại lệ: Thiên Xu Viện Trừ Ác Giúp Yếu
-        # có Ác Nhân xuất hiện ở Chu Quốc (log 354 2026-11-16 06:09 Ác Nhân Tương Miêu Nhân (113, 136)): thấy, tự gán mục tiêu nhưng bị
-        # bỏ chọn liên tục, đứng cạnh không đánh. Lúc đang đánh quái nhiệm vụ thì danh sách mục tiêu chỉ còn tên ác nhân nên không lan
-        # sang quái khác.
-        # Sư Gia: tội phạm có lúc ở Chu Quốc (log 342 2026-11-27 20:49 Hoắc Lão Đương Gia (213, 246): "đánh" 1,5 phút không ra chiêu
-        # nào, nhiệm vụ hết giờ). Trưởng nhóm chỉ khi đang đánh (danh sách mục tiêu chỉ còn tên tội phạm); thành viên theo trưởng
-        # nhóm thì khi Sư Gia không cấm đánh (chờ đủ người)
-        s = self._sugia
-        is_sugia = bool(s) and (s.get("chedodoc") == "danhquai" or (s.get("chedodoc") == "thanhvien" and not self.get_is_camdanhsugia()))
-        return self.get_is_thienxudanhquai() or is_sugia
-
     def _is_viecdichopk(self):
         # Đang đi lại cho Mã Tặc (tìm NPC / tới bản đồ) / Tinh Anh / Đào khoáng (tới bản đồ) mà đang bật PK ở bản đồ cho PK: vẫn đánh
         # người chơi / bảo thú PK gặp dọc đường, chỉ bỏ quái. Trước đây các việc này bỏ hết mục tiêu, bị đánh cũng không đánh lại
@@ -642,7 +634,7 @@ class TacTuMucTieu:
         if not (self.get_is_matacdichuyen() or self.get_is_tinhanhdichuyen() or self.get_is_daokhoangdichuyen()):
             return False
         idbando = self.moitruong.get_idbandohientai()
-        return self.moitruong.get_idmaupk() != MAUPK_HOABINH and idbando not in BANDOKHONGPKs and idbando not in BANDOKHONGTANCONGs
+        return self.moitruong.get_idmaupk() != MAUPK_HOABINH and idbando not in BANDOKHONGPKs
 
     def _is_muctieupkdiachi(self, diachi):
         return bool(diachi) and bool(self.moitruong.get_is_nguoichoi(diachi) or self.moitruong.get_is_baothukynangtrieuhoi(diachi)
@@ -690,7 +682,10 @@ class TacTuMucTieu:
             return
 
         idbandohientai = self.moitruong.get_idbandohientai()
-        if idbandohientai in BANDOKHONGTANCONGs and not self.get_is_duocdanhthanhantoan():
+        # Đứng trong thành (khu thành 7 nước / Chu Quốc / Tân Thủ Thôn) không tấn công được ai (người dùng 2026-11-30): bỏ mục tiêu.
+        # Ngoài thành thì chọn như thường; thay cho chặn cả bản đồ Tân Thủ Thôn / Chu Quốc cũ (Ác Nhân Thiên Xu ở Phong Thiện Đài (113, 136),
+        # tội phạm Sư Gia ở Lạc Ấp Thành Giao (213, 246) đều ngoài thành, trước phải có ngoại lệ riêng mới đánh được)
+        if self.moitruong.get_is_trongthanhquocgia():
             self.moitruong.set_diachicosothongtinnhanvatmuctieudangchon(0)
             return
 
@@ -1266,6 +1261,14 @@ class TacTuMucTieu:
                 tenbossxet = re.sub(r"(\s*\([^()]*\))+\s*$", "", tendoituong or "")
                 is_boss = not is_nguoichoi and not is_baothu and tenbossxet in TENBOSSBUFFMAOSONs \
                     and not self.moitruong.get_is_quairiengnguoikhac(tendoituong)
+                # Chiến trường (người dùng 2026-12-01): boss chiến trường cũng được debuff (chỉ còn Thực Giáp, bỏ Thực Cốt / Tâm), theo đúng luật đánh boss của chế độ
+                # đội (boss bị bỏ qua / boss cuối chưa tới lượt thì không debuff)
+                if idbandohientai == BANDO_CHIENTRUONG and self.moitruong.get_idphechientruong() == self.moitruong.get_idphechientruong(diachicosothongtindoituongmuctieuxemxet):
+                    continue
+                if idbandohientai == BANDO_CHIENTRUONG and not is_nguoichoi and not is_baothu:
+                    if self._is_bomuctieuchientruong(diachicosothongtindoituongmuctieuxemxet):
+                        continue
+                    is_boss = self._is_bossthatchientruong(diachicosothongtindoituongmuctieuxemxet)
                 if not is_nguoichoi and not is_baothu and not is_boss and idbandohientai not in (BANDO_COMO, BANDO_BATQUAITRAN):
                     continue
                 if is_bandokhongpk and not is_boss:
@@ -1278,7 +1281,9 @@ class TacTuMucTieu:
                 # bỏ mục tiêu bot khác (cùng máy / LAN) vừa gửi chiêu đó (_is_canbuffmaoson), chọn mục tiêu gần kế tiếp
                 idmuctieugiucho = self._get_idmuctieugiucho(diachicosothongtindoituongmuctieuxemxet)
 
-                if self._is_canbuffmaoson(diachicosothongtindoituongmuctieuxemxet, HIEUUNGKYNANG_THUCCOT, idmuctieugiucho, khoabichan) and khoangcach < khoangcachthuccotgannhat:
+                # Chiến trường (người dùng 2026-12-01): không dùng Thực Cốt, Thực Tâm; chỉ Thực Giáp
+                if idbandohientai != BANDO_CHIENTRUONG \
+                        and self._is_canbuffmaoson(diachicosothongtindoituongmuctieuxemxet, HIEUUNGKYNANG_THUCCOT, idmuctieugiucho, khoabichan) and khoangcach < khoangcachthuccotgannhat:
                     diachidoituongcanbuffthuccot = diachicosothongtindoituongmuctieuxemxet
                     khoangcachthuccotgannhat = khoangcach
 
@@ -1286,7 +1291,9 @@ class TacTuMucTieu:
                     diachidoituongcanbuffthucgiap = diachicosothongtindoituongmuctieuxemxet
                     khoangcachthucgiapgannhat = khoangcach
 
-                if not is_chibuffthuccot and self._is_canbuffmaoson(diachicosothongtindoituongmuctieuxemxet, HIEUUNGKYNANG_THUCTAM, idmuctieugiucho, khoabichan) and khoangcach < khoangcachthuctamgannhat:
+                # Chiến trường (người dùng 2026-12-01): không dùng Thực Tâm, chỉ Thực Cốt / Thực Giáp
+                if not is_chibuffthuccot and idbandohientai != BANDO_CHIENTRUONG \
+                        and self._is_canbuffmaoson(diachicosothongtindoituongmuctieuxemxet, HIEUUNGKYNANG_THUCTAM, idmuctieugiucho, khoabichan) and khoangcach < khoangcachthuctamgannhat:
                     diachidoituongcanbuffthuctam = diachicosothongtindoituongmuctieuxemxet
                     khoangcachthuctamgannhat = khoangcach
 
@@ -1374,11 +1381,19 @@ class TacTuMucTieu:
                 khoangcachhientai = self.moitruong.get_khoangcach(diachidoituongdangxemxet)
                 if khoangcachhientai >= KHOANGCACHTOANMANHINH:
                     continue
-                if idbandohientai == BANDO_CHIENTRUONG and self.moitruong.get_idphechientruong() != self.moitruong.get_idphechientruong(diachidoituongdangxemxet):
-                    continue
-
                 is_nguoichoi = self.moitruong.get_is_nguoichoi(diachidoituongdangxemxet)
                 is_baothu = self.moitruong.get_is_baothukynangtrieuhoi(diachidoituongdangxemxet) or self.moitruong.get_is_baothugiangho(diachidoituongdangxemxet)
+
+                if idbandohientai == BANDO_CHIENTRUONG:
+                    # Bảo thú (người dùng 2026-12-01: bảo thú đồng đội thấp máu không được buff ở chiến trường): byte phe +0x10AD chỉ chắc
+                    # đúng ở người chơi / boss, nên bảo thú xét phe theo chủ nhân; bảo thú của mình / đồng đội (is_dongdoi) luôn cùng phe
+                    diachixetphe = diachidoituongdangxemxet
+                    if is_baothu and not is_dongdoi:
+                        tenchunhanxetphe = self.moitruong.get_tenchunhan(diachidoituongdangxemxet)
+                        diachixetphe = self.moitruong.action_timkiemnhanvat(tennhanvat = tenchunhanxetphe) if tenchunhanxetphe else None
+                    if not (is_baothu and is_dongdoi):
+                        if not diachixetphe or self.moitruong.get_idphechientruong() != self.moitruong.get_idphechientruong(diachixetphe):
+                            continue
                 tendoituong = self.moitruong.get_tendoituong(diachidoituongdangxemxet)
 
                 if is_nguoichoi:

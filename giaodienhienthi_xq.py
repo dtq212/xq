@@ -21,14 +21,14 @@ from tienich_xq import taiphaitapkichhomnay, tailotrinhmau, duongdanlotrinhmau, 
 from tienich_xq import duongdantaikhoan, tenmaynay, taicauhinhphongyeu, luucauhinhphongyeu, taigiaodienkeocap, luugiaodienkeocap, \
     DIEUKIENRAPYKEOCAPs
 from tienich_xq import taidanhsachnhanvat, luudanhsachnhanvat, taicaidatgiaodien, luucaidatgiaodien, taithongtinnguoichoi, luuthongtinnguoichoi
-from tienich_xq import laydoiphobans, taidoiphobans, luudoiphobans
+from tienich_xq import laydoiphobans, taidoiphobans, luudoiphobans, CHEDOCHIENTRUONGs
 from tienich_xq import taitenhieuung, luutenhieuung
 from keogatudong_xq import taicauhinhkeoga, luucauhinhkeoga, phantichdanhsachtaikhoan, chudanhsachtaikhoan, SOGATOIDA
 from dangnhap_xq import ancuasogame, duongdangamemaynay, focuscuasogame, hiencuasogame, is_batchomaynay, is_cuasogamedaan, luucauhinhdangnhap, taicauhinhdangnhap, taikhoanbatchomaynay
 from tactu_phangiai_xq import taitenphangiai, luutenphangiai, _bodau as _bodauphangiai
 from luattuido_xq import tailuat, luuluat, motaluat, motanhanvat, TENHANHDONG, TENVIECLUAT, VIEC_TINHANH, VIEC_PHONGYEU, DIEUKIENs, TENDIEUKIEN, NHANDIEUKIEN, TRUONGMUABU, TENTRUONGMUABU, TENCHIKHI, CHIKHI_LUON, CHIKHI_KYNANGBAOTHU, XEPCHONGMACDINH, \
-    THAPNHATMACDINH, TENHANHDONGNHAT, DIEUKIENNHATs, DIEUKIENNHATTRANGBI, NHAT_NHAT, TENNOIDUNG, NOI_MOINOI, TENHIEUUNGDUNG, HIEUUNG_KHONG, GIANCACHDUNGMACDINH, \
-    motadieukiendung
+    THAPNHATMACDINH, TENHANHDONGNHAT, DIEUKIENNHATs, DIEUKIENNHATTRANGBI, NHAT_NHAT, TENNOIDUNG, NOI_MOINOI, \
+    motadieukiendung, NHOMDUNG, luatnhomdung
 from hangso_xq import VIECHANG_MAP, VIECDOI_MAP, VIECCOVONGs, VIECRIENG_MAP, QUAITINHANH_MAP, CAPTINHANH_MAP
 from hangso_xq import CAPKETTHUCKEOCAP, PHANTRAMSINHLUCTHUHOIBAOTHUGIANGHO
 from hangso_xq import CHUTIEMTAPHOA, CHUTUULAU, TRANBAOKHO, TENMONPHAI, PHAMCHATVATPHAM_MAP, CAPTUDONGTANGCAPTOIDA, PHANTRAMVESUADO, BANDOQUAYLAI_THEOLOTRINH, BANDOQUAYLAI_LUCVE, DANHHIEULAMMOI_KHONG, DANHHIEULAMMOI_AN
@@ -39,7 +39,7 @@ from ngoaihinh_xq import mongoaihinh, taihienthi, luuhienthi
 from tudongrao_xq import motudongrao
 from taythuoctinh_xq import motaythuoctinh
 from hangso_xq import SOLICHSUHANHDONG
-from hangso_xq import CHIENLUOCNGUOILA_MAP, CHIENLUOCNGUOILA_TATCA, THOIGIANTAMNGUNGNGUOILA, BANKINHTRANHNGUOILA
+from hangso_xq import CHIENLUOCNGUOILA_MAP, CHIENLUOCNGUOILA_TATCA, THOIGIANTAMNGUNGNGUOILA, THOIGIANTOIGIANNGUOILA, BANKINHTRANHNGUOILA
 from hangso_xq import PHAPBAOTHEOMAU_MAP, TENNHOMPHAPBAO_MAP, NGUONGPHAPBAOTHEOMAU_VUA, NGUONGPHAPBAOTHEOMAU_THAP, DOTREPHAPBAOTHEOMAU, THOIGIANONDINHDOIPHAPBAO, \
     NGUONGBOMMAUDONGDOI, NGUONGBOMMAUDATINH
 from dieuphoi_xq import taicauhinhdieuphoi, luucauhinhdieuphoi, chuanhoacauhinhdieuphoi, KENH_LENH, KENH_DICHUYEN
@@ -466,7 +466,7 @@ class GiaoDienHienThi:
 
         self.vars = {
             "sudungkynang": tk.BooleanVar(),
-            "chidungtudongtancong": tk.BooleanVar(),
+            "tancongtoigian": tk.BooleanVar(),
             "gomquai": tk.BooleanVar(),
             "vebanrac": tk.BooleanVar(),
             "sudungvatpham": tk.BooleanVar(),
@@ -482,10 +482,13 @@ class GiaoDienHienThi:
             "khaikhoang": tk.BooleanVar(),
             "phatamnguoila": tk.BooleanVar(value = True),
             "telegramnguoila": tk.BooleanVar(value = True),
+            "ngungkhigapgm": tk.BooleanVar(value = True),
             "thoigiantamngungnguoila": tk.IntVar(value = int(THOIGIANTAMNGUNGNGUOILA)),
+            "thoigiantoigiannguoila": tk.IntVar(value = int(THOIGIANTOIGIANNGUOILA)),
             "thoigianphanungnguoila": tk.IntVar(value = 0),
             "bankinhtranhnguoila": tk.IntVar(value = int(BANKINHTRANHNGUOILA)),
             "daobaodo": tk.BooleanVar(),
+            "mobaohop": tk.BooleanVar(),
             "chientruong": tk.BooleanVar(),
             "chantangcap": tk.BooleanVar(),
             "tudongtangcap": tk.BooleanVar(),
@@ -527,6 +530,7 @@ class GiaoDienHienThi:
             "dotrephapbao": tk.IntVar(value = DOTREPHAPBAOTHEOMAU),
             "tutimduongtheosau": tk.BooleanVar(),
             "theosautunhien": tk.BooleanVar(value = True),
+            "theosaunhomgame": tk.BooleanVar(),
             "diquocgiatanthutienco": tk.BooleanVar(value = True),
             "doidotrieuhoi": tk.BooleanVar(),
         }
@@ -1054,7 +1058,7 @@ class GiaoDienHienThi:
         nhom = self._taonhom(tab, "Tự động")
         self._create_check(nhom, "Tự động sử dụng kỹ năng", self.vars["sudungkynang"], "battat_tudongsudungkynang", "Ctrl+F")
         # Chỉ đánh thường ("kill") cho đỡ tốn nội lực: không dùng chiêu nào, kể cả buff / triệu hồi / chiêu lướt; thuốc vẫn dùng
-        self._create_check(nhom, "Chỉ dùng Tự động tấn công (chỉ đánh thường, không dùng chiêu)", self.vars["chidungtudongtancong"], "battat_chidungtudongtancong")
+        self._create_check(nhom, "Tấn công tối giản (Đào Hoa đánh thường, Mao Sơn / Vân Mộng Cốc chỉ buff + đệ, phái khác không đánh)", self.vars["tancongtoigian"], "battat_tancongtoigian")
         # Đứng im đánh: bot không tự đi bước nào (tiếp cận, lộ trình, theo sau, nhặt đồ, chiêu lướt, phù...), chỉ đánh mục tiêu đã trong
         # tầm; click chuột tự đi vẫn được. Không lưu, mở lại bot là tắt
         self._create_check(nhom, "Đứng im đánh (không tự di chuyển, chỉ đi khi tự click)", self.vars["dungimdanh"], "battat_dungimdanh", "Ctrl+R")
@@ -1921,6 +1925,8 @@ class GiaoDienHienThi:
         self._create_check(nhom, "Tự tìm đường tới người được theo sau (phù / Hồi Thành Phù / chạy bộ)", self.vars["tutimduongtheosau"], "battat_tutimduongtheosau")
         # Mỗi nhân vật trễ / đứng / kéo về khác nhau (tính cách theo ID), đứng sau lưng theo hướng đi; tự tắt trong phó bản
         self._create_check(nhom, "Theo sau tự nhiên (mỗi nhân vật phản ứng, chỗ đứng khác nhau; tắt trong phó bản)", self.vars["theosautunhien"], "battat_theosautunhien")
+        # "team follow": giữ nhân vật đi theo nhóm cả lúc bot tạm ngưng (GM / người lạ / ẩn thân)
+        self._create_check(nhom, "Tự bật Đội ngũ đi theo của game (giữ đi theo nhóm cả lúc bot tạm ngưng)", self.vars["theosaunhomgame"], "battat_tudongtheosaunhomgame")
 
     def _taonhombaothu(self, tab):
         nhom = self._taonhom(tab, "Bảo thú")
@@ -2885,9 +2891,10 @@ class GiaoDienHienThi:
             self.lbl_batbaothu.config(text = chu)
 
     def _taonhomnguoila(self, tab):
-        # Chiến lược khi gặp người lạ ở map train lúc đi lộ trình điểm đánh (CHIENLUOCNGUOILA_*, thay ô bật/tắt tạm ngưng cũ, người dùng
-        # 2026-11-26) + thời gian ngưng / phản ứng / bán kính tránh + bật/tắt phát âm, Telegram. Ẩn thân luôn ngưng cả máy và luôn báo
-        nhom = self._taonhom(tab, "Khi gặp người lạ (đang đi lộ trình điểm đánh)")
+        # Chiến lược khi gặp người lạ ở map train, có đi lộ trình hay không (CHIENLUOCNGUOILA_*, thay ô bật/tắt tạm ngưng cũ, người dùng
+        # 2026-11-26; bỏ điều kiện lộ trình 2026-12-01) + thời gian ngưng / phản ứng / bán kính tránh + bật/tắt phát âm, Telegram.
+        # Ẩn thân luôn ngưng cả máy và luôn báo
+        nhom = self._taonhom(tab, "Khi gặp người lạ")
         hang = ttk.Frame(nhom)
         hang.grid(row = 0, column = 0, sticky = tk.W)
         ttk.Label(hang, text = "Chiến lược:").pack(side = tk.LEFT)
@@ -2910,7 +2917,10 @@ class GiaoDienHienThi:
                           "nhân vật này tạm ngưng.\n"
                           "• Chỉ cảnh báo: không ngưng, chỉ báo (theo 2 ô thông báo).\n"
                           "• Bỏ qua: không làm gì.\n"
-                          "Đang kéo cấp / khai khoáng thì luôn bỏ qua người lạ. Ẩn thân (ADMIN) luôn ngưng cả máy và luôn báo.")
+                          "Áp dụng cả khi không đi lộ trình điểm đánh. Trong phó bản chỉ kiểu Tấn công tối giản xét người lạ. "
+                          "Đang kéo cấp / khai khoáng thì luôn bỏ qua người lạ. Người ẩn thân luôn ngưng cả máy và luôn báo. "
+                          "GM (2D, ChienQuoc2D, Assmin, Assmin2D) thì ngưng ở mọi nơi trừ trong thành (7 nước, Lạc Ấp, làng Tân Thủ Thôn) / khu nhà môn phái, ẩn thân hay không, bật PK cũng ngưng; "
+                          "trừ nhân vật bỏ tích ô Ngưng khi gặp GM.")
 
         hangso = ttk.Frame(nhom)
         hangso.grid(row = 1, column = 0, sticky = tk.W, pady = (2, 0))
@@ -2933,9 +2943,11 @@ class GiaoDienHienThi:
             self._spin_nguoilas[khoa] = spin
 
         taospin("Tạm ngưng", "thoigiantamngungnguoila", 10, 3600, 30, "giây")
+        taospin("Tối giản", "thoigiantoigiannguoila", 1, 3600, 1, "giây")
         taospin("Phản ứng sau", "thoigianphanungnguoila", 0, 600, 5, "giây")
         taospin("Bán kính tránh", "bankinhtranhnguoila", 5, 40, 1, "ô")
         self._gantooltip(hangso, "Tạm ngưng: số giây ngưng (cả máy / riêng nhân vật / bị bám theo).\n"
+                                 "Tối giản: kiểu Tấn công tối giản đánh tối giản tới khi người lạ khuất quá bấy nhiêu giây.\n"
                                  "Phản ứng sau: người lạ phải ở lại trên màn hình bấy nhiêu giây mới ngưng / cảnh báo (0 = ngay), "
                                  "người đi ngang qua thì bỏ qua.\nBán kính tránh: dùng cho kiểu Tránh xa người lạ.")
 
@@ -2951,6 +2963,10 @@ class GiaoDienHienThi:
 
         taocheck("Phát âm cảnh báo", "phatamnguoila", "battat_phatamnguoila")
         taocheck("Báo Telegram", "telegramnguoila", "battat_telegramnguoila")
+        taocheck("Ngưng khi gặp GM", "ngungkhigapgm", "battat_ngungkhigapgm")
+        self._gantooltip(hangbao, "Ngưng khi gặp GM: bỏ tích thì nhân vật này vẫn hoạt động khi chính nó hoặc acc khác thấy GM / người ẩn thân "
+                                  "(vẫn báo phát âm / Telegram, 1 lần mỗi 10 phút). Nó thấy thì acc khác cùng bản đồ vẫn ngưng theo như cũ, "
+                                  "và tự đăng nhập / mở lại client cả máy vẫn bị chặn 10 phút như cũ.")
 
     def _capnhatnhomnguoila(self, info, widgetdangfocus):
         chu = next((ten for ten, ma in CHIENLUOCNGUOILA_MAP.items() if ma == info.get("_chienluocnguoila", CHIENLUOCNGUOILA_TATCA)), None)
@@ -2972,6 +2988,16 @@ class GiaoDienHienThi:
         nhom = self._taonhom(tab, "Tự động khác")
         self._create_check(nhom, "Tự động khai khoáng/Hái dược", self.vars["khaikhoang"], "battat_tudongkhaikhoang")
         self._create_check(nhom, "Đào tàng bảo đồ", self.vars["daobaodo"], "battat_tudongdaotangbaodo")
+        # Tự mở Thanh Đồng / Tử Kim Bảo Hộp trong túi, thiếu chìa thì mua ở Trân Bảo Khố bằng KNB (tactu_vatpham_xq.action_tudongmobaohop)
+        self._create_check(nhom, "Tự mở Bảo Hộp (Thanh Đồng / Tử Kim, thiếu chìa thì mua ở Trân Bảo Khố)", self.vars["mobaohop"], "battat_tudongmobaohop")
+
+        def on_mothu1baohop():
+            hwnd = self.get_selected_hwnd()
+            if hwnd:
+                self.command_dict[hwnd] = "mothu1baohop"
+
+        # Mở đúng 1 hộp của nhân vật đang chọn (thử từng bước, xem log [MỞ BẢO HỘP]), chạy cả khi tự mở đang khoá
+        ttk.Button(nhom, text = "Mở thử 1 Bảo Hộp", command = on_mothu1baohop).grid(row = nhom.grid_size()[1], column = 0, sticky = tk.W, pady = 1)
         self._create_check(nhom, "Đi chiến trường", self.vars["chientruong"], "battat_tudongdichientruong")
         self._taonhomnguoila(tab)
         # Săn Tinh Anh chuyển từ tab Chiến đấu sang đây (người dùng 26/11), cạnh Đào khoáng cùng kiểu chọn bản đồ
@@ -3004,7 +3030,7 @@ class GiaoDienHienThi:
         luoian = ttk.Frame(hangan)
         luoian.pack(side = tk.LEFT)
         for i, (ten, nhan) in enumerate((("hieuungnhanvat", "Ẩn hiệu ứng chiêu trên người"), ("phanthan", "Ẩn phân thân chiêu"),
-                                         ("tranphap", "Ẩn trận Kỳ Môn / Độn Giáp"))):
+                                         ("tranphap", "Ẩn trận Kỳ Môn / Độn Giáp"), ("anthan", "Ẩn người chơi ẩn thân"))):
             ttk.Checkbutton(luoian, text = nhan, variable = vars_hienthi[ten], command = on_hienthi).grid(
                 row = i // 2, column = i % 2, sticky = tk.W, padx = (0, 10))
         self._taohuongdan(hangan, "Áp cho mọi cửa sổ game, có tác dụng sau ~2 giây, không cần khởi động lại.\n"
@@ -3012,7 +3038,9 @@ class GiaoDienHienThi:
                                   " Ẩn thì đỡ giật lúc đông người và bớt văng game (các lớp này dùng chung bộ đệm ảnh hay bị nhả sớm).\n"
                                   "• Phân thân chiêu: các bóng đen bay tới mục tiêu của Ngự Kiếm Phi Tiên (Thục Sơn)... Chỉ là hình ảnh,"
                                   " không ảnh hưởng sát thương hay chọn mục tiêu.\n"
-                                  "• Trận Kỳ Môn / Độn Giáp: bot vẫn biết trận ở đâu để né / chọn tâm (xem ở Bản đồ nhỏ).")
+                                  "• Trận Kỳ Môn / Độn Giáp: bot vẫn biết trận ở đâu để né / chọn tâm (xem ở Bản đồ nhỏ).\n"
+                                  "• Người chơi ẩn thân: tích = như game gốc (biến mất). Bỏ tích = vẫn thấy họ hiện mờ kèm tên,"
+                                  " giống lúc chính mình ẩn thân. Chỉ là hình ảnh, vẫn không bấm chọn được họ.")
         self._taohuongdan(hangbando, "Cửa sổ riêng vẽ quanh nhân vật chọn trong ô Nhân vật: vật cản (ô xám), quái, người chơi (thù địch đỏ,"
                                      " đồng đội xanh lá), NPC, mục tiêu đang chọn (vòng đỏ), trận Kỳ Môn / Độn Giáp / Lạc Ảnh trên đất (kể cả"
                                      " trận đã ẩn trong game), đường bot đang đi (nét đứt xanh lá) và điểm lộ trình sắp tới (hình thoi).\n"
@@ -3660,33 +3688,30 @@ class GiaoDienHienThi:
         hangbat.grid(row = 0, column = 0, sticky = tk.W, pady = (0, 4))
         self._create_check(hangbat, "[RIÊNG] Bật cho nhân vật đang chọn (tắt thì không dùng gì, kể cả đổi pháp bảo theo sinh lực)",
                            self.vars["sudungvatpham"], "battat_tudongsudungvatpham")
-        self.tree_dung = BangCatChu(nhom, columns = ("bat", "vatpham", "dieukien", "noi", "ghichu"), show = "headings", height = 6, selectmode = "browse")
+        # 2026-12-01 (người dùng: luật nhiều quá, rối, chỉ cần sửa ngưỡng): 7 nhóm cố định NHOMDUNG (luattuido_xq), mỗi dòng 1 nhóm,
+        # iid = mã nhóm. Món / điều kiện viết cứng, chỉ sửa Bật và ngưỡng
+        self.tree_dung = BangCatChu(nhom, columns = ("bat", "vatpham", "dieukien", "noi"), show = "tree headings", height = 7, selectmode = "browse")
+        self.tree_dung.heading("#0", text = "Nhóm")
+        self.tree_dung.column("#0", width = self._px(190), stretch = False)
         for col, text, width, anchor in (
                 ("bat", "Bật", 35, tk.CENTER),
-                ("vatpham", "Vật phẩm", 150, tk.W),
-                ("dieukien", "Khi", 200, tk.W),
-                ("noi", "Ở đâu", 110, tk.W),
-                ("ghichu", "Ghi chú", 110, tk.W)):
+                ("vatpham", "Vật phẩm (ưu tiên từ trái)", 200, tk.W),
+                ("dieukien", "Khi", 260, tk.W),
+                ("noi", "Ở đâu", 110, tk.W)):
             self.tree_dung.heading(col, text = text)
             self.tree_dung.column(col, width = self._px(width), anchor = anchor, stretch = col == "dieukien")
         self.tree_dung.grid(row = 1, column = 0, sticky = tk.EW)
-        self.tree_dung.bind("<Double-1>", lambda e: self._suadung(is_moi = False))
+        self.tree_dung.bind("<Double-1>", lambda e: self._suanhomdung())
         # Luật tắt thì chữ mờ
         self.tree_dung.tag_configure("tat", foreground = self._mau["chu_mo"])
         hangnut = ttk.Frame(nhom)
         hangnut.grid(row = 2, column = 0, sticky = tk.W, pady = (4, 0))
-        for chu, lenh, goiy in (("Thêm", lambda: self._suadung(is_moi = True), "Thêm luật dùng vật phẩm"),
-                                ("Sửa", lambda: self._suadung(is_moi = False), "Sửa luật đang chọn (nhấp đúp cũng được)"),
-                                ("Xoá", lambda: self._xoamuctuido("dung", self.tree_dung), "Xoá luật đang chọn"),
-                                ("↑ Lên", lambda: self._doichomuctuido("dung", self.tree_dung, -1), "Đưa luật lên (chỉ để dễ nhìn, mọi luật đều được xét)"),
-                                ("↓ Xuống", lambda: self._doichomuctuido("dung", self.tree_dung, 1), "Đưa luật xuống")):
-            self._gantooltip(ttk.Button(hangnut, text = chu, command = lenh), goiy).pack(side = tk.LEFT, padx = (0, 4))
-        self._taohuongdan(hangnut, "Mỗi lượt bot xét MỌI luật bật. Luật đủ hết điều kiện thì dùng món đầu tiên trong \"Vật phẩm\" còn trong túi và "
-                                   "đã hết thời gian hồi (thứ tự trong ô Vật phẩm là thứ tự ưu tiên). Điều kiện để 0 / trống là không xét: "
-                                   "Sinh lực < x%, mất ít nhất N sinh lực (đỡ phí thuốc khi máu tối đa cao), tương tự nội lực; Thể lực ≤ N "
-                                   "(-1 = không xét). Hiệu ứng \"Chưa có ...\" dùng cho buff: chỉ dùng khi chưa có hiệu ứng của món. "
-                                   "Giãn cách: dùng xong chờ chừng này giây mới xét lại luật (luật có hiệu ứng thì cũng là nhịp đọc hiệu ứng). "
-                                   "Bản đồ PK = ngoài thành / quốc gia không PK. Nhấp đúp một dòng để sửa.")
+        self._gantooltip(ttk.Button(hangnut, text = "Sửa ngưỡng", command = self._suanhomdung), "Bật / tắt và sửa ngưỡng của nhóm đang chọn "
+                         "(nhấp đúp cũng được)").pack(side = tk.LEFT, padx = (0, 4))
+        self._taohuongdan(hangnut, "7 nhóm cố định: món, thứ tự ưu tiên (từ trái sang), nơi dùng và điều kiện viết sẵn trong bot; chỉ sửa Bật và "
+                                   "ngưỡng (nhấp đúp một dòng). Mỗi lượt bot xét mọi nhóm bật, nhóm đủ điều kiện thì dùng món đầu tiên còn "
+                                   "trong túi và đã hết thời gian hồi. Hồi sinh lực / nội lực lúc Đang PK chỉ dùng khi bật đánh và mục tiêu là "
+                                   "người chơi / bảo thú; không dùng ở Lăng Ly Sơn / Phong Yêu Kính / Tập Kích / Chiến trường.")
 
         nhom = self._taonhom(tab, "Luật túi đồ: giữ / bán / vứt  [CHUNG mọi nhân vật]")
         # Lọc chỉ để xem (iid vẫn là vị trí trong danh sách đầy đủ); đang lọc thì không cho đổi thứ tự vì sẽ vượt qua luật bị ẩn
@@ -4139,6 +4164,15 @@ class GiaoDienHienThi:
                             "chưa Phong Ấn, chọn món cấp thấp nhất) → \"1. Đúng vậy, ta muốn đi\" → mời các thành viên đội vào → mọi người "
                             "\"1. Đúng vậy, ta muốn vào\" → dò khắp bản đồ đánh hết quái, giết 2 boss (Vương Tàn Phách / Kính Ma) → Thỏ Yêu về Chu Quốc "
                             "→ " + doitodoi + ". Hết đồ được phép đốt thì dừng.",
+            "chientruong": "Chạy theo đội ở bảng Phó bản chung: trưởng đội lập nhóm đủ đội, mọi thành viên tự bật ô \"Đi chiến trường\" "
+                           "(xong thì trả ô như cũ) và Theo sau trưởng đội. Ngoài Chu Quốc thì tự về Chu Quốc (Hồi Thành Phù / phù / chạy bộ) → "
+                           "Trương Quả Lão (245, 158): trưởng nhóm look → \"Tham gia theo nhóm\", không nhóm → \"Tham gia đơn lẻ\"; rồi look → "
+                           "\"Tiến vào Trường Bình\" (thành viên chỉ chọn Tiến vào), mỗi acc chờ ngẫu nhiên 5-60s mới vào. Trong trận (thành viên "
+                           "Theo sau trưởng đội): \"Đánh hết boss\" = tới lần lượt mọi boss phe địch đã biết rồi boss cuối; \"Đánh boss trên "
+                           "đường\" = đi tới boss cuối, thấy boss địch thì đánh; \"Chỉ đánh boss cuối\" = đi thẳng tới chủ tướng địch (như cũ); "
+                           "\"Đứng chờ\" = đứng yên chỗ vào cho có chỗ. Boss thấy trong trận được tự ghi lại (_internal/bosschientruong.json) "
+                           "cho trận sau. Vào trận thì trưởng đội chờ tập hợp đủ đội rồi mới đi đánh. Trận xong game tự đưa ra (bot không "
+                           "đóng bảng Kết quả / không gửi lệnh rời). Mỗi lần ra khỏi chiến trường tính 1 trận; đủ Số vòng thì sang việc kế (0 = tới khi bấm Ngưng).",
             "matac": "Hoạt động 10h, 14h, 18h, 22h thứ 4, 5, 7, chủ nhật. Mỗi nhân vật đi riêng, nhóm 1 người (tự rời nhóm cũ, lập nhóm 1 người; Tổ đội tự động nghỉ tới khi dừng). Bản đồ cách nhau dấu phẩy (vd \"Bờ Vô "
                      "Định Hà, Vô Định Hà 1\"), Enter để lưu; đang bật mà thấy tin hệ thống \"Đoạt Bảo Mã Tặc đã xuất hiện tại ...\" "
                      "thì tự điền thay (bật \"Tự bật khi có tin\" thì tin đó cũng tự bắt đầu, nếu nhân vật không đang làm sư môn / phó bản / "
@@ -4196,6 +4230,22 @@ class GiaoDienHienThi:
             self._suadoichon(lambda doi: doi.update(phai = self._tenphaitapkich.get(self.str_phaitapkich.get()) or ""))
 
         self.cbo_phaitapkich.bind("<<ComboboxSelected>>", on_chon_phaitapkich)
+
+        # Chiến trường: chế độ trong trận, lưu theo đội đang chọn (doi["chientruong"], tactu_hoatdong_xq._xulybosschientruong)
+        khungct = ttk.Frame(self._popupviecs["chientruong"]["noidung"])
+        khungct.grid(row = 0, column = 0, sticky = tk.W)
+        ttk.Label(khungct, text = "Trong trận:").pack(side = tk.LEFT)
+        self._tenchedochientruong = {ten: ma for ma, ten in CHEDOCHIENTRUONGs.items()}
+        self.str_chedochientruong = tk.StringVar()
+        self.cbo_chedochientruong = ttk.Combobox(khungct, textvariable = self.str_chedochientruong, values = list(self._tenchedochientruong),
+                                                 state = "readonly", width = 34)
+        self.cbo_chedochientruong.pack(side = tk.LEFT, padx = 4)
+
+        def on_chon_chedochientruong(event = None):
+            ma = self._tenchedochientruong.get(self.str_chedochientruong.get(), "bosscuoi")
+            self._suadoichon(lambda doi: doi.update(chientruong = {"chedo": ma}))
+
+        self.cbo_chedochientruong.bind("<<ComboboxSelected>>", on_chon_chedochientruong)
         self._taocauhinhphongyeu(self._popupviecs["phongyeukinh"]["noidung"])
 
         # Kéo cấp acc gà (tactu_keocap_xq): nhân vật đang chọn là acc chính, acc gà là các cửa sổ khác cùng máy dưới cấp kết thúc
@@ -5376,6 +5426,10 @@ class GiaoDienHienThi:
                 ten = TENMONPHAI.get(phaichat["phai"], "")
         if self.str_phaitapkich.get() != ten and self._focus_get() is not self.cbo_phaitapkich:
             self.str_phaitapkich.set(ten)
+        # Chế độ Chiến trường của đội đang chọn
+        ten = CHEDOCHIENTRUONGs.get(((doi or {}).get("chientruong") or {}).get("chedo") or "bosscuoi", "")
+        if self.str_chedochientruong.get() != ten and self._focus_get() is not self.cbo_chedochientruong:
+            self.str_chedochientruong.set(ten)
 
     def _catkhongay(self):
         hwnd = self.get_selected_hwnd()
@@ -5515,11 +5569,15 @@ class GiaoDienHienThi:
     def _hienluattuido(self, chonluat = None, chonmuabu = None, choncatkho = None, chonnhat = None, chondung = None):
         dulieu = tailuat()
         self.tree_dung.delete(*self.tree_dung.get_children())
-        for i, luat in enumerate(dulieu["dung"]):
-            noi = (" / ".join(TENNOIDUNG[m] for m in luat["noi"]) or TENNOIDUNG[NOI_MOINOI]) + (" · " + ", ".join(TENMONPHAI.get(m, m) for m in luat["monphai"]) if luat["monphai"] else "")                 + (f" · {motanhanvat(luat)}" if luat["nhanvat"] else "")
-            self.tree_dung.insert("", tk.END, iid = str(i), values = ("✔" if luat["bat"] else "", ", ".join(luat["vatpham"]) or "(chưa có)",
-                                                                     motadieukiendung(luat), noi, luat["ghichu"]),
-                                  tags = () if luat["bat"] else ("tat",))
+        for ma, cauhinh in dulieu["dungnhom"].items():
+            luats = luatnhomdung(ma, cauhinh)
+            noi = " | ".join(dict.fromkeys((" / ".join(TENNOIDUNG[m] for m in l["noi"]) or TENNOIDUNG[NOI_MOINOI])
+                                           + (" · " + ", ".join(TENMONPHAI.get(m, m) for m in l["monphai"]) if l["monphai"] else "")
+                                           for l in luats))
+            self.tree_dung.insert("", tk.END, iid = ma, text = NHOMDUNG[ma][0],
+                                  values = ("✔" if cauhinh["bat"] else "", ", ".join(dict.fromkeys(t for l in luats for t in l["vatpham"])),
+                                            " | ".join(motadieukiendung(l) for l in luats) or "(ngưỡng đều 0: không dùng)", noi),
+                                  tags = () if cauhinh["bat"] and luats else ("tat",))
         if chondung is not None and self.tree_dung.exists(str(chondung)):
             self.tree_dung.selection_set(str(chondung))
         # Luật vừa thêm / sửa không thuộc nhóm đang lọc thì về "Tất cả" để còn thấy nó
@@ -5620,7 +5678,7 @@ class GiaoDienHienThi:
 
     def _xoamuctuido(self, khoa, tree):
         chon = tree.selection()
-        if not chon:
+        if not chon or not chon[0].isdigit():
             return
         dulieu = tailuat()
         danhsach = list(dulieu[khoa])
@@ -5629,7 +5687,7 @@ class GiaoDienHienThi:
 
     def _doichomuctuido(self, khoa, tree, huong):
         chon = tree.selection()
-        if not chon:
+        if not chon or not chon[0].isdigit():
             return
         if khoa == "luat" and self.var_locluattuido.get():
             hopthoai.showinfo("Luật túi đồ", "Đang lọc theo hành động: chọn \"Tất cả\" rồi mới đổi thứ tự (thứ tự tính cả các luật đang ẩn)",
@@ -5650,7 +5708,9 @@ class GiaoDienHienThi:
     GOIYDIEUKIENTUIDO = "mỗi dòng 1 giá trị, khớp 1 dòng là đủ (Hoặc); trong 1 dòng nối bằng & thì phải khớp hết (Và)"
 
     def _hopthoaituido(self, tieude, truongs, giatris, kiemtra, nhieudongs = (), matkhaus = (), nhieuchons = None, catrongs = (),
-                       tichkem = None):
+                       tichkem = None, antruongs = (), nhieuso = None):
+        # antruongs: khoá ẩn lúc mở, hiện khi bấm "＋ Thêm điều kiện" (nên để cuối truongs cho khỏi hở ô). nhieuso = {khoá: [(mã, nhãn)]}:
+        # hàng ô số nhỏ, giatris[khoá] = {mã: số}, kết quả {mã: chuỗi}
         # Hộp thoại sửa 1 mục: truongs = [(khoá, nhãn, danh sách gợi ý hoặc None)], giatris = {khoá: giá trị}. Bấm Lưu thì gọi
         # kiemtra(kết quả) -> chuỗi lỗi (giữ hộp thoại) hoặc None (đóng, trả kết quả). Trả về dict hoặc None khi huỷ.
         # Khoá trong nhieudongs là ô nhiều dòng (danh sách, mỗi dòng 1 giá trị), kết quả là chuỗi các dòng.
@@ -5671,6 +5731,9 @@ class GiaoDienHienThi:
         # Khoá trong catrongs chiếm cả hàng (2 cột); tichkem = {khoá: [(khoá ô tích, nhãn)]}: ô tích đặt ngay dưới ô khoá đó
         catrongs = set(catrongs or ())
         tichkem = tichkem or {}
+        nhieuso = nhieuso or {}
+        antruongs = set(antruongs or ())
+        khungans = []
         dong, cot = 0, 0
         for khoa, nhan, goiy in truongs:
             if khoa in catrongs and cot:
@@ -5678,6 +5741,10 @@ class GiaoDienHienThi:
             o_ = ttk.Frame(khung)
             o_.grid(row = dong, column = cot, columnspan = 2 if khoa in catrongs else 1, sticky = tk.NSEW,
                     padx = (0, 10) if cot == 0 and khoa not in catrongs else (0, 0), pady = (0, 8))
+            if khoa in antruongs:
+                # grid_remove nhớ vị trí, grid() lại là hiện đúng chỗ
+                o_.grid_remove()
+                khungans.append(o_)
             if khoa in catrongs or cot:
                 dong, cot = dong + 1, 0
             else:
@@ -5686,11 +5753,28 @@ class GiaoDienHienThi:
                 bien[khoakem] = tk.BooleanVar(value = bool(giatris.get(khoakem)))
                 # pack side BOTTOM trước nội dung khối => luôn nằm cuối khối
                 ttk.Checkbutton(o_, text = nhankem, variable = bien[khoakem]).pack(side = tk.BOTTOM, anchor = tk.W, pady = (4, 0))
-            if khoa in ("bat", "is_bao", "chibanrac", "is_codinh", "chikhidanh", "khongphobanrieng"):
+            if khoa in ("bat", "is_bao", "chibanrac", "is_codinh", "chikhidanh", "chikhimuctieupk", "danhchipk", "khongphobanrieng"):
                 bien[khoa] = tk.BooleanVar(value = bool(giatris.get(khoa, khoa == "bat")))
                 ttk.Checkbutton(o_, text = nhan, variable = bien[khoa]).pack(anchor = tk.W, pady = (2, 0))
                 continue
             ttk.Label(o_, text = nhan, font = (FONTCHU, COCHU, "bold")).pack(anchor = tk.W)
+            if khoa in nhieuso:
+                khungso = ttk.Frame(o_)
+                khungso.pack(fill = tk.X, pady = (2, 0))
+                dangco = giatris.get(khoa) or {}
+                bienso = []
+                # nhieuso[khoa] = [(mã, nhãn)] (1 hàng) hoặc ([(mã, nhãn)], số cột) để xuống dòng khi nhiều ô
+                cacso, socotso = nhieuso[khoa] if isinstance(nhieuso[khoa], tuple) else (nhieuso[khoa], len(nhieuso[khoa]))
+                for i, (ma, nhanso) in enumerate(cacso):
+                    hang, cot = divmod(i, socotso)
+                    ttk.Label(khungso, text = nhanso).grid(row = hang, column = 2 * cot, sticky = tk.W, padx = (0 if cot == 0 else 10, 2),
+                                                           pady = (0 if hang == 0 else 2, 0))
+                    b = tk.StringVar(value = str(dangco.get(ma, "") or ""))
+                    ttk.Entry(khungso, textvariable = b, width = 5).grid(row = hang, column = 2 * cot + 1, sticky = tk.W,
+                                                                        pady = (0 if hang == 0 else 2, 0))
+                    bienso.append((ma, b))
+                bien[khoa] = types.SimpleNamespace(get = lambda bienso = bienso: {ma: b.get().strip() for ma, b in bienso})
+                continue
             if khoa in nhieuchons:
                 khungtich = ttk.Frame(o_)
                 khungtich.pack(fill = tk.X, pady = (2, 0))
@@ -5736,6 +5820,15 @@ class GiaoDienHienThi:
             ketqua.update(dulieu)
             hop.destroy()
 
+        if khungans:
+            def on_themdieukien():
+                for o_ in khungans:
+                    o_.grid()
+                nutthem.grid_remove()
+                canhgiua(hop, self.root)
+
+            nutthem = ttk.Button(khung, text = f"＋ Thêm điều kiện ({len(khungans)})", command = on_themdieukien)
+            nutthem.grid(row = dong, column = 0, sticky = tk.W, pady = (4, 0))
         hangnut = ttk.Frame(khung)
         hangnut.grid(row = dong, column = 0, columnspan = 2, sticky = tk.E, pady = (4, 0))
         ttk.Button(hangnut, text = "Lưu", command = on_luu).pack(side = tk.LEFT, padx = (0, 4))
@@ -5826,73 +5919,30 @@ class GiaoDienHienThi:
             luats[vitri] = kq
         self._luutuido(dict(dulieu, nhat = luats), chonnhat = vitri)
 
-    def _suadung(self, is_moi):
-        dulieu = tailuat()
+    def _suanhomdung(self):
+        # Sửa 1 nhóm dùng vật phẩm cố định: Bật + các ngưỡng (luattuido_xq.NHOMDUNG)
         chon = self.tree_dung.selection()
-        if not is_moi and not chon:
+        if not chon:
             return
-        vitri = None if is_moi else int(chon[0])
-        luat = {"bat": True, "theluc": -1, "giancach": GIANCACHDUNGMACDINH} if is_moi else dict(dulieu["dung"][vitri])
-        manoi = {ten: ma for ma, ten in TENNOIDUNG.items()}
-        mahieuung = {ten: ma for ma, ten in TENHIEUUNGDUNG.items()}
-        # Môn phái: tích nhiều phái, lưu danh sách mã (không tích = mọi môn phái)
-        mamonphai = {ten: ma for ma, ten in TENMONPHAI.items()}
-        # Ở đâu / Hiệu ứng: ô tích như Môn phái (16/11), bỏ lựa chọn "Mọi nơi" / "Không xét" (= không tích ô nào)
-        luachonnois = [ten for ma, ten in TENNOIDUNG.items() if ma != NOI_MOINOI]
-        luachonhieuungs = [ten for ma, ten in TENHIEUUNGDUNG.items() if ma != HIEUUNG_KHONG]
-        luat["noi"] = [TENNOIDUNG[m] for m in luat.get("noi") or [] if m in TENNOIDUNG]
-        luat["hieuung"] = [TENHIEUUNGDUNG[m] for m in luat.get("hieuung") or [] if m in TENHIEUUNGDUNG]
-        luat["monphai"] = [TENMONPHAI.get(m, m) for m in luat.get("monphai") or []]
-        for truong, macdinhso in (("sinhluc", 0), ("matsinhluc", 0), ("noiluc", 0), ("matnoiluc", 0), ("theluc", -1)):
-            luat[truong] = str(luat.get(truong, macdinhso))
-        luat["giancach"] = f"{float(luat.get('giancach', GIANCACHDUNGMACDINH)):g}"
-        # Form 2 cột, xếp theo cặp; Ghi chú và Hiệu ứng (ô tích 2 cột) trải cả hàng, "Không dùng ở Lăng Ly Sơn..." nằm cuối khối Ở đâu
-        truongs = [("bat", "Bật", None), ("chikhidanh", "Chỉ khi bật Tự động sử dụng kỹ năng", None), ("ghichu", "Ghi chú", None),
-                   ("noi", "Ở đâu (không tích = mọi nơi, tích nhiều = khớp 1 nơi)", None), ("monphai", "Môn phái (không tích = tất cả)", None),
-                   ("sinhluc", "Sinh lực dưới (%, 0 = không xét)", None), ("matsinhluc", "Và mất ít nhất (sinh lực, 0 = không xét)", None),
-                   ("noiluc", "Nội lực dưới (%, 0 = không xét)", None), ("matnoiluc", "Và mất ít nhất (nội lực, 0 = không xét)", None),
-                   ("theluc", "Thể lực còn ≤ (-1 = không xét)", None), ("giancach", "Giãn cách giữa 2 lần (giây)", None),
-                   ("hieuung", "Hiệu ứng (không tích = không xét, tích nhiều = phải đủ hết)", None), ("vatpham", "Vật phẩm (tên đúng)", None),
-                   self.TRUONGNHANVATTUIDO]
+        ma = chon[0]
+        dulieu = tailuat()
+        ten, nguongs, _ = NHOMDUNG[ma]
+        cauhinh = dulieu["dungnhom"][ma]
+        giatris = {"bat": cauhinh["bat"], **{khoa: str(cauhinh[khoa]) for khoa, _, _ in nguongs}}
+        truongs = [("bat", "Bật", None)] + [(khoa, nhan, None) for khoa, nhan, _ in nguongs]
 
         def kiemtra(kq):
-            if not kq["vatpham"].strip():
-                return "Cần ít nhất 1 tên vật phẩm"
-            for t in ("sinhluc", "matsinhluc", "noiluc", "matnoiluc"):
-                if not kq[t].strip().isdigit():
-                    return "Các ô sinh lực / nội lực phải là số từ 0"
-            if not kq["theluc"].strip().lstrip("-").isdigit() or int(kq["theluc"]) < -1:
-                return "Thể lực phải là số từ -1 (-1 = không xét)"
-            try:
-                if float(kq["giancach"].replace(",", ".")) < 0.5:
-                    return "Giãn cách tối thiểu 0,5 giây"
-            except ValueError:
-                return "Giãn cách phải là số giây"
+            if not all(kq[khoa].strip().isdigit() for khoa, _, _ in nguongs):
+                return "Ngưỡng phải là số từ 0"
             return None
 
-        kq = self._hopthoaituido("Thêm luật dùng vật phẩm" if is_moi else "Sửa luật dùng vật phẩm", truongs, luat, kiemtra,
-                                 nhieudongs = {"vatpham": "mỗi dòng 1 tên, ưu tiên từ trên xuống", "nhanvat": self.GOIYNHANVATTUIDO},
-                                 nhieuchons = {"monphai": list(TENMONPHAI.values()),
-                                               # Tên nơi dài: 1 cột; Hiệu ứng trải cả hàng nên 2 cột
-                                               "noi": (luachonnois, 1), "hieuung": (luachonhieuungs, 2)},
-                                 catrongs = ("ghichu", "hieuung"),
-                                 tichkem = {"noi": [("khongphobanrieng", "Không dùng ở Lăng Ly Sơn / Phong Yêu Kính / Tập Kích")]})
+        kq = self._hopthoaituido(f"Dùng vật phẩm: {ten}", truongs, giatris, kiemtra,
+                                 catrongs = [khoa for khoa, nhan, _ in nguongs if len(nhan) > 45])
         if not kq:
             return
-        kq["noi"] = [manoi[ten] for ten in kq["noi"]]
-        kq["hieuung"] = [mahieuung[ten] for ten in kq["hieuung"]]
-        kq["monphai"] = [mamonphai.get(ten, ten) for ten in kq["monphai"]]
-        for t in ("sinhluc", "matsinhluc", "noiluc", "matnoiluc", "theluc"):
-            kq[t] = int(kq[t])
-        kq["giancach"] = float(kq["giancach"].replace(",", "."))
-        dulieu = tailuat()
-        luats = list(dulieu["dung"])
-        if is_moi:
-            luats.append(kq)
-            vitri = len(luats) - 1
-        else:
-            luats[vitri] = kq
-        self._luutuido(dict(dulieu, dung = luats), chondung = vitri)
+        dungnhom = dict(dulieu["dungnhom"])
+        dungnhom[ma] = {"bat": bool(kq["bat"]), **{khoa: int(kq[khoa]) for khoa, _, _ in nguongs}}
+        self._luutuido(dict(dulieu, dungnhom = dungnhom), chondung = ma)
 
     def _suamuabu(self, is_moi):
         dulieu = tailuat()
@@ -6266,7 +6316,7 @@ class GiaoDienHienThi:
 
         for ten, khoa in (
                 ("sudungkynang", "_is_tudongsudungkynang"),
-                ("chidungtudongtancong", "_is_chidungtudongtancong"),
+                ("tancongtoigian", "_is_tancongtoigian"),
                 ("gomquai", "_is_tudonggomquai"),
                 ("vebanrac", "_is_tudongvebanrac"),
                 ("sudungvatpham", "_is_tudongsudungvatpham"),
@@ -6296,13 +6346,16 @@ class GiaoDienHienThi:
                 ("hienhanhdongtrendau", "_is_hienhanhdongtrendau"),
                 ("tutimduongtheosau", "_is_tutimduongtheosau"),
                 ("theosautunhien", "_is_theosautunhien"),
+                ("theosaunhomgame", "_is_tudongtheosaunhomgame"),
                 ("diquocgiatanthutienco", "_is_diquocgiatanthutienco"),
                 ("doidotrieuhoi", "_is_doidokhitrieuhoi"),
                 ("khaikhoang", "_is_tudongkhaikhoang"),
                 ("phatamnguoila", "_is_phatamnguoila"),
                 ("telegramnguoila", "_is_telegramnguoila"),
+                ("ngungkhigapgm", "_is_ngungkhigapgm"),
                 ("chientruong", "_is_tudongdichientruong"),
                 ("daobaodo", "_is_tudongdaotangbaodo"),
+                ("mobaohop", "_is_tudongmobaohop"),
                 ("chidanhnguoichoi", "_is_chidanhnguoichoi"),
                 ("uutienmaoson", "_is_uutienbaothukynangtrieuhoi"),
                 ("doiphapbaotheomau", "_is_doiphapbaotheomau"),

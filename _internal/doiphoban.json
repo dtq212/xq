@@ -15,57 +15,41 @@
         "tapkich",
         "langlyson",
         "thanhkieu",
-        "phongyeukinh"
-      ],
-      "chon": [],
-      "vong": {},
-      "phai": "maoson"
-    },
-    {
-      "ma": "1794373815001",
-      "ten": "2",
-      "thanhviens": [
-        364,
-        359,
-        1451,
-        342,
-        347
-      ],
-      "thutu": [
-        "sugia",
-        "tapkich",
-        "langlyson",
-        "thanhkieu",
-        "phongyeukinh"
-      ],
-      "chon": [
         "phongyeukinh",
-        "thanhkieu"
+        "chientruong"
+      ],
+      "chon": [
+        "chientruong"
       ],
       "vong": {},
-      "phai": "daohoanguyen"
+      "phai": "maoson",
+      "chientruong": {
+        "chedo": "docduong"
+      }
     },
     {
-      "ma": "1795784420298",
-      "ten": "3",
+      "ma": "1796100754015",
+      "ten": "Atula Dao",
       "thanhviens": [
-        364,
-        342,
-        347,
-        359
+        1451,
+        1163
       ],
       "thutu": [
         "sugia",
         "tapkich",
         "langlyson",
         "thanhkieu",
-        "phongyeukinh"
+        "phongyeukinh",
+        "chientruong"
       ],
       "chon": [
-        "phongyeukinh"
+        "chientruong"
       ],
       "vong": {},
-      "phai": ""
+      "phai": "",
+      "chientruong": {
+        "chedo": "dungcho"
+      }
     }
   ]
 }

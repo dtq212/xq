@@ -6,14 +6,14 @@
 #      nhân vật này quá SOLANKILLTOIDA lần trong 1 giờ (lưu _internal/giamsat.json vì tiến trình bot chết theo client)
 #   2. Luồng bot treo: vòng tổng hợp / vòng phụ quá THOIGIANTREOLUONG giây không chạy hết 1 lượt => thoát tiến trình bot, trochoi_xq tự
 #      mở lại tiến trình mới cho cửa sổ đó
-#   3. Độ bền đồ đang mặc (mỗi CHUKYKIEMTRADOBEN giây "desc" lại 7 ô trang bị, THOIGIANCHODOBEN giây sau đọc mô tả):
+#   3. Độ bền đồ đang mặc (mỗi CHUKYKIEMTRADOBEN giây hỏi bộ đệm độ bền chung MoiTruong.action_yeucaudobentrangbi, chỉ desc ô nào
+#      số cũ hơn chu kỳ; THOIGIANCHODOBEN giây sau đọc):
 #      - Pháp bảo "Độ bền: 0 / x" = hỏng, mất chỉ số. tactu_vatpham_xq tự đổi món tương tự còn bền trong túi; đọc thấy hỏng 2 lượt liền
 #        (cùng món) là không đổi được => cảnh báo + Telegram
 #      - Trang bị "Độ bền: 0 / 0" = độ bền tối đa đã mòn hết, sửa không lên nữa => cảnh báo + Telegram ngay
 #      Mỗi món (theo id) chỉ báo 1 lần tới khi đổi món; Telegram loại "vatpham"
 import json
 import os
-import re
 import subprocess
 import sys
 import threading
@@ -217,8 +217,7 @@ class GiamSat:
         self._datlai()
 
     def _kiemtradoben(self):
-        # Mục 3 đầu file. Không xoá mô tả cũ trước khi desc (nhãn độ bền bảng Nhân Vật đang dùng): chỉ đọc khi dòng đầu là tên món đang
-        # mặc; mô tả cũ thì độ bền chỉ cao hơn thật => cùng lắm báo trễ 1 chu kỳ
+        # Mục 3 đầu file. Đọc từ bộ đệm độ bền chung (giữ số cũ khi chưa có số mới: độ bền cũ chỉ cao hơn thật => cùng lắm báo trễ 1 chu kỳ)
         moitruong = self.moitruong
         if not moitruong.get_is_nhanvattontai() or moitruong.get_is_nhanvatdachet():
             return
@@ -228,10 +227,8 @@ class GiamSat:
             if now - self._thoidiemkiemtradoben < CHUKYKIEMTRADOBEN:
                 return
             self._thoidiemkiemtradoben = now
-            from moitruong_xq import DOUUTIEN_THAP
-            for vitri in vitris:
-                if moitruong.get_iddoituongvatphamhanhtrang(vitri):
-                    moitruong.action_thucthicaulenh(f"desc {vitri - VITRITRANGBIDAUTIEN + 1}", douutien = DOUUTIEN_THAP)
+            # Bộ đệm độ bền chung: số còn mới (nhãn ô / về sửa / pháp bảo vừa desc) thì không desc lại
+            moitruong.action_yeucaudobentrangbi(vitris, CHUKYKIEMTRADOBEN)
             self._thoidiemdescdoben = now
             return
         if now - self._thoidiemdescdoben < THOIGIANCHODOBEN:
@@ -245,10 +242,8 @@ class GiamSat:
             if not iddoituong or not ten:
                 continue
             dangmacs.add((vitri, iddoituong))
-            mota = re.sub(r'\x1b[a-zA-Z0-9]', '', moitruong.get_motavatphamhanhtrangcosan(vitri) or "").strip()
-            if not mota or ten not in mota.split("\n")[0]:
-                continue
-            doben = moitruong.get_dobenmota(mota)
+            kq = moitruong.get_dobentrangbi(vitri)
+            doben = kq[1] if kq and kq[0] == iddoituong else None
             if not doben:
                 continue
             if vitri == VITRITRANGBI_PHAPBAO:

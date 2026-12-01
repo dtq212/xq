@@ -691,15 +691,15 @@ class TacTuCatKho:
     # "pawn & <mã> <ô> <rương đích>" (món rơi vào ô trống của rương đích, rương đích đầy thì không được; kéo tay ô 44 sang rương 2,
     # Gạ 364 2026-11-12), không đổi chỗ được 2 món khác rương. Nên làm như xếp 4 túi hành trang:
     # 1. "quet": mở lần lượt mọi rương lấy dữ liệu (chỉ rương đang mở có dữ liệu).
-    # 2. "gom": coi cả kho là 1 dãy ô (rương 1 ô 1 .. rương cuối ô 49), đồ sắp theo thứ tự hành trang (_khoasapxepvatpham) rồi mã loại,
-    #    cắt mỗi rương 1 đoạn 49 món => số món từng mã mỗi rương cần có. Lấp dần từng rương (ý người dùng, ít lần mở rương: mỗi lần mở
+    # 2. "gom": số món từng mã mỗi rương cần có theo _dichgomkho (mỗi mã về rương đang chứa nhiều nhất, không xếp thứ tự giữa các
+    #    loại; bản cũ sắp cả kho thành 1 dãy theo _khoasapxepvatpham, đã bỏ 2026-11-30 vì quá nhiều lệnh). Lấp dần từng rương (ý người dùng, ít lần mở rương: mỗi lần mở
     #    tốn 1 lệnh pawn ~1s): với rương r, "don": mở r, chuyển liền các món thừa của r sang rương sau còn ô trống (ưu tiên rương cần
     #    món đó); "nap": mở lần lượt các rương sau đang có món r thiếu (rương không có thì khỏi mở), chuyển hết sang r tới khi r đầy.
     #    r chưa đủ (kho ít ô trống) thì lặp don / nap, vòng không chuyển được gì thì bỏ qua r. Rương trước r đã đủ 49 món đúng nên không
     #    đụng tới. Mô hình đếm số món + ô trống mỗi rương; rương nào mở ra cũng lấy dữ liệu thật. Hết rương thì quét lại cả kho kiểm
     #    tra, còn lệch thì gom lại từ rương 1 (tối đa soluotgomtoida lượt, 2 lượt liền không bớt lệch thì thôi). Kho hết ô trống thì bỏ gom.
     # 3. Xếp trong từng rương như dưới.
-    # Từng rương: mở rương ("pawn <mã> <rương>"), xếp đồ theo cùng thứ tự với hành trang (_khoasapxepvatpham) dồn từ ô 1, bằng lệnh
+    # Từng rương: mở rương ("pawn <mã> <rương>"), gom đồ cùng mã thành khối liền, ít món phải dời nhất (_bocucruong), bằng lệnh
     # kéo thả "pawn > <mã> <ô nguồn> <ô đích>" (ô từ 1, trong rương đang mở; đích có đồ thì đổi chỗ 2 món). Mỗi lệnh đặt ít nhất 1 món
     # vào đúng ô cuối (tối đa 48 lệnh / rương).
     # Dữ liệu rương trong bộ nhớ KHÔNG đổi sau lệnh kéo thả, chỉ đổi khi mở lại rương, mà mở lại thì 0.8-1.6s mới có dữ liệu (đo Gạ 364
@@ -772,16 +772,17 @@ class TacTuCatKho:
                 return f"{moitruong.get_iddoituong(diachi):x}#"
         return moitruong.get_makhoganday()
 
-    def _timbuocsapxepkho(self, os):
-        # (ô a, ô b) từ 0 cần đổi chỗ cho rương đang mở, None nếu rương đã xếp xong. Đích: đồ dồn từ ô 0 theo _khoasapxepvatpham rồi
-        # mã loại (cùng tên nằm cạnh), ô trống ở cuối. So bằng mã loại (cùng tên cùng mã), ô trống mã 0
+    def _timbuocsapxepkho(self, os, dich = None):
+        # (ô a, ô b) từ 0: kéo món ô b thả vào ô a (a có món thì đổi chỗ) cho rương đang mở, None nếu rương đã xếp xong. dich: mã loại
+        # từng ô (_dichtrongruong), phải cố định cả lượt (tính lại theo mô hình đang đổi thì đích trôi, không dừng). So bằng mã loại,
+        # ô trống mã 0. Ô đích trống bỏ qua: món đang nằm đó sẽ được kéo đi khi xét ô đích của nó (số ô đích mỗi mã = số món mã đó)
         mas = [ma for _, _, ma in os]
-        dangcos = sorted(((self._khoasapxepvatpham(ten), ma) for ten, _, ma in os if ma), key = lambda k: k)
-        dich = [ma for _, ma in dangcos] + [0] * (len(os) - len(dangcos))
+        if dich is None:
+            dich = self._dichtrongruong(os)
         for o in range(len(os)):
-            if mas[o] == dich[o]:
+            if mas[o] == dich[o] or not dich[o]:
                 continue
-            nguons = [i for i in range(o + 1, len(os)) if mas[i] == dich[o] and mas[i] != dich[i]]
+            nguons = [i for i in range(len(os)) if i != o and mas[i] == dich[o] and mas[i] != dich[i]]
             if not nguons:
                 continue
             # Ưu tiên nguồn mà món đang ở ô o cũng về đúng chỗ sau khi đổi (1 lệnh đặt đúng 2 món)
@@ -789,15 +790,93 @@ class TacTuCatKho:
             return o, nguon
         return None
 
-    def _dichgomkho(self, ruongs):
-        # {rương: Counter(mã loại)} rương đó cần có: cả kho sắp như 1 dãy, mỗi rương 1 đoạn len(ô) món
-        dangcos = sorted((self._khoasapxepvatpham(ten), ma) for r in sorted(ruongs) for ten, _, ma in ruongs[r] if ma)
-        dich = {}
-        vitri = 0
-        for r in sorted(ruongs):
-            soo = len(ruongs[r])
-            dich[r] = Counter(ma for _, ma in dangcos[vitri:vitri + soo])
-            vitri += soo
+    @staticmethod
+    def _dichgomkho(ruongs):
+        # {rương: Counter(mã loại)} rương đó cần có. Chỉ cần đồ cùng mã (cùng tên cùng loại) nằm chung, không xếp thứ tự giữa các loại
+        # (người dùng 2026-11-30: bản cũ sắp cả kho thành 1 dãy theo _khoasapxepvatpham, thêm 1 món là cả dãy trượt => gần như mọi món
+        # phải đổi rương, rất chậm). Mỗi mã có 1 "nhà" = rương đang chứa nhiều món mã đó nhất (hoà thì rương trước); món đã ở nhà đứng
+        # yên, món ở rương khác dồn về nhà khi còn chỗ. Nhà hết chỗ (mã nhiều hơn 1 rương / rương nhà chật) thì phần tràn sang rương
+        # đã nhận mã đó, rồi rương đang chứa nhiều món đó nhất (khỏi chuyển), rồi rương nhiều ô trống nhất
+        rs = sorted(ruongs)
+        dem = {r: Counter(ma for _, _, ma in ruongs[r] if ma) for r in rs}
+        tong = Counter()
+        for r in rs:
+            tong.update(dem[r])
+        nha = {ma: max(rs, key = lambda r: (dem[r][ma], -r)) for ma in tong}
+        dich = {r: Counter() for r in rs}
+        for ma, r in nha.items():
+            dich[r][ma] = dem[r][ma]
+        trong = {r: len(ruongs[r]) - sum(dich[r].values()) for r in rs}
+        # Mã có nhiều món nằm ngoài nhà xét trước (chiếm chỗ ở nhà trước)
+        for ma in sorted(tong, key = lambda m: (dich[nha[m]][m] - tong[m], m)):
+            con = tong[ma] - dich[nha[ma]][ma]
+            while con > 0:
+                h = nha[ma]
+                if trong[h] > 0:
+                    t = h
+                else:
+                    ungviens = [t for t in rs if trong[t] > 0]
+                    if not ungviens:
+                        break
+                    t = max(ungviens, key = lambda t: (dich[t][ma] > 0, dem[t][ma], trong[t], -t))
+                n = min(con, trong[t])
+                dich[t][ma] += n
+                trong[t] -= n
+                con -= n
+        return dich
+
+    @staticmethod
+    def _bocucruong(os, dem = None):
+        # Mã loại từng ô của 1 rương sau khi xếp: mỗi mã (dem: Counter mã -> số món rương cần có, mặc định đồ đang có) thành 1 khối liền,
+        # ít món phải dời nhất. Thứ tự khối theo vị trí giữa (trung vị) các món mã đó đang nằm (mã chưa có trong rương thì cuối), rồi
+        # quy hoạch động chọn chỗ đặt từng khối (ô trống được nằm giữa các khối) để nhiều món đứng yên nhất; hoà thì khối dồn về đầu
+        n = len(os)
+        mas = [ma for _, _, ma in os]
+        if dem is None:
+            dem = Counter(m for m in mas if m)
+        vitris = {}
+        for i, m in enumerate(mas):
+            if m:
+                vitris.setdefault(m, []).append(i)
+
+        def trungvi(m):
+            v = vitris.get(m)
+            return v[len(v) // 2] if v else n
+
+        khois = sorted((m for m in dem if dem[m] > 0), key = lambda m: (trungvi(m), m))
+        AM = -1
+        dp = [[0] * (n + 1)]
+        chons = [None]
+        for m in khois:
+            sz = dem[m]
+            tien = [0]
+            for x in mas:
+                tien.append(tien[-1] + (x == m))
+            truoc = dp[-1]
+            hang = [AM] * (n + 1)
+            chon = [False] * (n + 1)
+            for p in range(n + 1):
+                tot = hang[p - 1] if p else AM
+                if p >= sz and truoc[p - sz] != AM:
+                    v = truoc[p - sz] + tien[p] - tien[p - sz]
+                    if v > tot:
+                        tot = v
+                        chon[p] = True
+                hang[p] = tot
+            dp.append(hang)
+            chons.append(chon)
+        dich = [0] * n
+        if dp[-1][n] == AM:
+            # Không thể xảy ra (tổng món <= số ô); phòng hờ thì dồn theo thứ tự khối
+            phang = [m for m in khois for _ in range(dem[m])][:n]
+            return phang + [0] * (n - len(phang))
+        p = n
+        for j in range(len(khois), 0, -1):
+            while not chons[j][p]:
+                p -= 1
+            sz = dem[khois[j - 1]]
+            dich[p - sz:p] = [khois[j - 1]] * sz
+            p -= sz
         return dich
 
     @staticmethod
@@ -1004,9 +1083,8 @@ class TacTuCatKho:
         self._logsapxepkho("chi tiết: " + " | ".join(chitiets))
 
     def _dichtrongruong(self, os):
-        # Mã loại từng ô sau khi xếp xong 1 rương (như _timbuocsapxepkho)
-        dangcos = sorted((self._khoasapxepvatpham(ten), ma) for ten, _, ma in os if ma)
-        return [ma for _, ma in dangcos] + [0] * (len(os) - len(dangcos))
+        # Mã loại từng ô sau khi xếp xong 1 rương (đồ đang có, gom cùng mã thành khối)
+        return self._bocucruong(os)
 
     def _moruongsapxepkho(self, viec, makho, kho, now, ruong = None, pha = "mo"):
         # Gửi lệnh mở rương (mặc định viec["ruong"]), nhớ dữ liệu lúc gửi để biết dữ liệu mới đã về
@@ -1077,7 +1155,8 @@ class TacTuCatKho:
             viec["solanmo"] = 0
             viec["lucmo"] = 0.
             viec["luctiendo"] = now
-            if self._timbuocsapxepkho(kho["os"]) is None:
+            dichruong = self._dichtrongruong(kho["os"])
+            if self._timbuocsapxepkho(kho["os"], dichruong) is None:
                 self._logsapxepkho(f"xong rương {viec['ruong']} ({viec['soluot']} lượt)")
                 if viec["ruong"] >= max(1, viec["soruong"]):
                     self._ketthucsapxepkho(f"Đã sắp xếp xong kho ({viec['ruong']} rương)")
@@ -1102,15 +1181,16 @@ class TacTuCatKho:
             viec["soluot"] += 1
             viec["anhluottruoc"] = kho["os"]
             viec["mohinh"] = list(kho["os"])
+            viec["dichruong"] = dichruong
             viec["pha"] = "xep"
             if viec["soluot"] > 1:
-                sai = sum(1 for a, b in zip(kho["os"], self._dichtrongruong(kho["os"])) if a[2] != b)
+                sai = sum(1 for a, b in zip(kho["os"], dichruong) if a[2] != b)
                 self._logsapxepkho(f"rương {viec['ruong']} còn {sai} ô sai sau lượt trước, xếp lượt {viec['soluot']}")
             return
 
         # pha "xep": lệnh kế theo mô hình; mô hình đã xong thì mở lại rương kiểm tra
         mohinh = viec["mohinh"]
-        buoc = self._timbuocsapxepkho(mohinh)
+        buoc = self._timbuocsapxepkho(mohinh, viec["dichruong"])
         if buoc is None:
             self._moruongsapxepkho(viec, makho, kho, now)
             viec["solanmo"] = 1
@@ -1130,7 +1210,7 @@ class TacTuCatKho:
     # <id>#<số> <ô rương>" cất món trong túi vào đúng ô rương. Máy chủ nhận gần như ngay (<0.25s, người dùng 2026-11-25), không bị
     # giới hạn ~1 lệnh/s như "pawn >" / "pawn &", và hành trang đổi ngay => biết lệnh ăn chưa bằng ảnh túi (get_anhsoluonghanhtrang),
     # không phải mở lại rương. Nên dùng hành trang làm chỗ trung chuyển, đặt từng món thẳng vào ô đích cuối cùng:
-    # - Đích: cả kho sắp như 1 dãy (như _dichgomkho) => mã loại từng ô từng rương (dichs).
+    # - Đích: số món từng mã mỗi rương (_dichgomkho) rồi bố cục từng rương (_bocucruong) => mã loại từng ô từng rương (dichs).
     # - Lấp từng rương r: ở r thì cất món đang giữ vào ô trống mà đích cần mã đó, rút món sai chỗ ra túi (chừa 1 ô túi để còn đi lấy
     #   đồ); r còn ô trống cần món nằm ở rương sau thì mở rương đó, rút đúng số món còn thiếu cho ô trống của r, cất món đang giữ mà r
     #   chưa dùng vào ô trống rương đó (ưu tiên ô đích của chính nó), rồi về r. Rương trước r đã đúng nên không đụng tới.
@@ -1140,19 +1220,109 @@ class TacTuCatKho:
     # Đang xếp thì loop_xq ngưng các việc đụng hành trang (dùng / vứt / bán / xếp chồng / xếp túi) để không mất đồ rút từ kho ra
     def _batdauxepquatui(self, viec):
         ruongs = viec["ruongs"]
-        dangcos = sorted((self._khoasapxepvatpham(ten), ma) for r in sorted(ruongs) for ten, _, ma in ruongs[r] if ma)
-        dichs, vitri = {}, 0
-        for r in sorted(ruongs):
-            soo = len(ruongs[r])
-            phan = [ma for _, ma in dangcos[vitri:vitri + soo]]
-            dichs[r] = phan + [0] * (soo - len(phan))
-            vitri += soo
+        if not viec.get("dagop"):
+            # Lần đầu: gộp chồng trước (_buocgopchong), xong mới tính đích (số ô mỗi mã đổi sau khi gộp)
+            viec["dagop"] = True
+            magops = self._magopchong(ruongs)
+            if magops:
+                sochong = sum(len(v[0]) for v in magops.values())
+                socan = sum(v[1] for v in magops.values())
+                self._logsapxepkho(f"gộp chồng qua hành trang: {len(magops)} mã, {sochong} chồng chưa đầy -> {socan} chồng")
+                viec["pha"], viec["logop"], viec["buocgop"], viec["dagopma"] = "t_gop", None, "rut", {}
+                viec["lucbatdauluot"] = time.time()
+                return
+        demdich = self._dichgomkho(ruongs)
+        dichs = {r: self._bocucruong(ruongs[r], demdich[r]) for r in sorted(ruongs)}
         viec["dichs"] = dichs
         sai = {r: sum(1 for (_, _, ma), d in zip(ruongs[r], dichs[r]) if ma != d) for r in sorted(ruongs)}
         viec["pha"], viec["rdich"], viec["vovan"], viec["moden"] = "t_xep", min(ruongs), set(), 0
         viec["lucbatdauluot"] = time.time()
         self._logsapxepkho(f"xếp qua hành trang lượt {viec['luotquatui'] + 1}: ô sai mỗi rương {sai}, túi trống "
                            f"{self.moitruong.get_sootronghanhtrang()} ô")
+
+    # ---------------- Gộp chồng qua hành trang ----------------
+    # Món xếp chồng được (số lượng > 0) cùng mã nằm nhiều chồng chưa đầy trong kho (vd 3 chồng 20 / 35 / 50 Thí Luyện Quả): rút hết các
+    # chồng đó ra hành trang, game tự gộp vào chồng cùng tên trong túi (rút ra tràn chồng thì sang ô mới), rồi cất chồng đã gộp lại vào
+    # ô trống kho (người dùng 2026-11-30). Kho chưa có lệnh gộp chồng. Làm từng lô mã vừa đủ chỗ túi (chừa 1 ô); rút hết chồng của cả lô
+    # ở mọi rương rồi mới cất, kẻo cất lại rồi rút tiếp chồng rương sau thì lại thành 2 chồng. Chỉ làm 1 lần đầu mỗi lần sắp xếp,
+    # xong mới tính đích xếp (_batdauxepquatui)
+    def _magopchong(self, ruongs, khongrut = ()):
+        # {mã: ([(rương, ô) các chồng chưa đầy], số chồng sau khi gộp)} chỉ mã gộp xong bớt được chồng
+        nhom = {}
+        for r in sorted(ruongs):
+            for o, (ten, sl, ma) in enumerate(ruongs[r]):
+                if ma and sl > 0 and (r, o) not in khongrut and sl < self._get_soluongxepchongtoida(ten):
+                    nhom.setdefault(ma, []).append((r, o, sl, ten))
+        kq = {}
+        for ma, chongs in nhom.items():
+            toida = self._get_soluongxepchongtoida(chongs[0][3])
+            socan = -(-sum(c[2] for c in chongs) // toida)
+            if len(chongs) >= 2 and socan < len(chongs):
+                kq[ma] = ([(r, o) for r, o, _, _ in chongs], socan)
+        return kq
+
+    def _buocgopchong(self, viec, makho, now):
+        ruongs, giu = viec["ruongs"], viec["giu"]
+        hientai = viec["ruongmo"]
+        sotrong = self.moitruong.get_sootronghanhtrang()
+        if viec["logop"] is None:
+            # Lô mới: các mã còn gộp được, tổng số chồng sau gộp vừa chỗ túi (chừa 1 ô). Không mã nào vừa (túi ít ô / mã quá nhiều
+            # chồng) thì lấy 1 mã cần ít chỗ nhất, rút tới khi túi hết chỗ rồi cất, lô sau làm tiếp phần còn lại. dagopma: số chồng
+            # chưa đầy của mã lúc bắt đầu lô trước, lô đó không bớt được chồng nào thì thôi mã đó (khỏi lặp mãi)
+            magops = self._magopchong(ruongs, viec["khongrut"])
+            ungviens = sorted(((socan, ma) for ma, (chongs, socan) in magops.items()
+                               if len(chongs) < viec["dagopma"].get(ma, len(chongs) + 1)), key = lambda k: k)
+            lo, can = set(), 0
+            for socan, ma in ungviens:
+                if can + socan <= max(1, sotrong - 1):
+                    lo.add(ma)
+                    can += socan
+            if not lo and ungviens:
+                lo = {ungviens[0][1]}
+            if not lo:
+                self._logsapxepkho(f"gộp chồng xong ({viec['soquatui']} lệnh, {int(now - viec['lucbatdauluot'])}s)")
+                self._batdauxepquatui(viec)
+                return
+            for ma in lo:
+                viec["dagopma"][ma] = len(magops[ma][0])
+            viec["logop"], viec["buocgop"] = lo, "rut"
+
+        if viec["buocgop"] == "rut":
+            # Mọi chồng chưa đầy của mã trong lô (không xét còn bớt được chồng không: rút dở còn 1 chồng ở kho thì vẫn phải rút nốt).
+            # Túi còn >= 2 ô thì rút được mọi chồng (tràn thì sang 1 ô mới, vẫn chừa 1 ô); còn 1 ô thì chỉ rút chồng gộp trọn vào
+            # chồng đang giữ
+            def chotrong(ma, ten):
+                toida = self._get_soluongxepchongtoida(ten)
+                return sum(toida - g["sl"] for g in giu if g["ma"] == ma)
+            chos = sorted((r, o) for r in ruongs for o, (ten, sl, ma) in enumerate(ruongs[r])
+                          if ma in viec["logop"] and sl > 0 and (r, o) not in viec["khongrut"]
+                          and sl < self._get_soluongxepchongtoida(ten) and (sotrong >= 2 or sl <= chotrong(ma, ten)))
+            if chos:
+                o = next((o for r, o in chos if r == hientai), None)
+                if o is None:
+                    # Rương kế có chồng cần rút: ưu tiên rương sau rương đang mở (đi 1 vòng)
+                    sau = [r for r, _ in chos if r > hientai]
+                    viec["moden"] = sau[0] if sau else chos[0][0]
+                    return
+                self._rutquatui(viec, makho, hientai, o, now)
+                return
+            viec["buocgop"] = "cat"
+
+        # buocgop "cat": cất các chồng đã gộp vào ô trống, rương đang mở trước
+        if not giu:
+            viec["logop"] = None
+            return
+        if not hientai or not any(not ma for _, _, ma in ruongs[hientai]):
+            t = next((t for t in sorted(ruongs) if any(not ma for _, _, ma in ruongs[t])), None)
+            if t is None:
+                viec["loi"].append(f"kho hết ô trống khi gộp chồng, {len(giu)} món còn ở hành trang")
+                viec["giu"] = []
+                viec["logop"] = None
+                return
+            viec["moden"] = t
+            return
+        o = next(o for o, (_, _, ma) in enumerate(ruongs[hientai]) if not ma)
+        self._catquatui(viec, makho, hientai, o, giu[0], now)
 
     @staticmethod
     def _mondatngayquatui(viec, r):
@@ -1222,7 +1392,15 @@ class TacTuCatKho:
             ten, sl, ma = cho["mon"]
             tangs = {i: anh[i] - anhcu.get(i, 0) for i in anh if i not in anhcu or anh[i] > anhcu[i]}
             if tangs:
-                if len(tangs) == 1:
+                if viec["pha"] == "t_gop":
+                    # Gộp chồng: game gộp chồng rút ra vào chồng cùng id trong túi => cộng dồn vào món đang giữ, cất lại 1 chồng
+                    for i, d in tangs.items():
+                        cu = next((m for m in viec["giu"] if m["id"] == i), None)
+                        if cu:
+                            cu["sl"] += d
+                        else:
+                            viec["giu"].append({"id": i, "ten": ten, "sl": d, "ma": ma})
+                elif len(tangs) == 1:
                     i = next(iter(tangs))
                     viec["giu"].append({"id": i, "ten": ten, "sl": sl, "ma": ma})
                 else:
@@ -1270,7 +1448,7 @@ class TacTuCatKho:
             viec["ruongmo"] = 0
 
     def _buocxepquatui(self, viec, makho, kho, now):
-        ruongs, dichs, giu = viec["ruongs"], viec["dichs"], viec["giu"]
+        ruongs, dichs, giu = viec["ruongs"], viec.get("dichs"), viec["giu"]
         if viec["dangcho"]:
             self._kiemtralenhquatui(viec, now)
             return
@@ -1287,6 +1465,9 @@ class TacTuCatKho:
                 return
             ruongs[r] = os
             viec["ruongmo"], viec["moden"], viec["dalam"] = r, 0, False
+            return
+        if viec["pha"] == "t_gop":
+            self._buocgopchong(viec, makho, now)
             return
         sotrong = self.moitruong.get_sootronghanhtrang()
         soruong = max(ruongs)

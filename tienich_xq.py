@@ -1039,8 +1039,54 @@ def _chuanhoadoiphobans(dois):
                 pass
         ketqua.append({"ma": str(doi["ma"]), "ten": str(doi.get("ten") or "Đội"), "thanhviens": ids,
                        "thutu": thutu + [k for k in VIECDOI_MAP if k not in thutu],
-                       "chon": [k for k in doi.get("chon") or [] if k in VIECDOI_MAP], "vong": vong, "phai": str(doi.get("phai") or "")})
+                       "chon": [k for k in doi.get("chon") or [] if k in VIECDOI_MAP], "vong": vong, "phai": str(doi.get("phai") or ""),
+                       "chientruong": chuanhoachientruongdoi(doi.get("chientruong"))})
     return ketqua
+
+
+# Chế độ trong trận của việc Chiến trường (theo đội, người dùng 2026-12-01). Boss cuối = chủ tướng phe địch ở căn cứ địch (điểm của phe,
+# DIEMDANHXUNGQUANH_MAP); boss khác bot tự ghi khi thấy (bosschientruong.json):
+#   "danhhet" : đánh lần lượt mọi boss phe địch đã biết (gần căn cứ mình trước) rồi boss cuối
+#   "docduong": đi tới boss cuối, boss phe địch thấy được dọc đường thì đánh luôn
+#   "bosscuoi": đi thẳng tới boss cuối (như bản cũ: đứng điểm của phe)
+#   "dungcho" : chỉ đăng ký vào cho có chỗ, đứng yên chỗ vào (để đội khác đánh)
+CHEDOCHIENTRUONGs = {"danhhet": "Đánh hết boss", "docduong": "Đánh boss trên đường tới boss cuối", "bosscuoi": "Chỉ đánh boss cuối",
+                     "dungcho": "Đứng chờ (chỉ giữ chỗ)"}
+
+
+def chuanhoachientruongdoi(ct):
+    # {"chedo": mã trong CHEDOCHIENTRUONGs}; bản lưu cũ / sai ("danhboss" bản đầu) thì mặc định Chỉ đánh boss cuối như bản cũ
+    ct = ct if isinstance(ct, dict) else {}
+    return {"chedo": ct.get("chedo") if ct.get("chedo") in CHEDOCHIENTRUONGs else "bosscuoi"}
+
+
+def duongdanbosschientruong():
+    # Boss chiến trường bot thấy trong trận (tactu_hoatdong_xq._ghibosschientruong): {"<phe boss>": {"<tên>": [x, y]}}, mọi cửa sổ dùng chung
+    return os.path.join(os.path.dirname(_thumucthietlap()), "bosschientruong.json")
+
+
+def taibosschientruong():
+    try:
+        with open(duongdanbosschientruong(), "r", encoding = "utf-8") as file:
+            dulieu = json.load(file)
+        return dulieu if isinstance(dulieu, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except Exception as err:
+        print(f"Lỗi đọc boss chiến trường: {err}")
+        return {}
+
+
+def luubosschientruong(dulieu):
+    filepath = duongdanbosschientruong()
+    try:
+        os.makedirs(os.path.dirname(filepath), exist_ok = True)
+        filetam = filepath + ".tmp"
+        with open(filetam, "w", encoding = "utf-8") as file:
+            json.dump(dulieu, file, ensure_ascii = False, indent = 1)
+        thaythefile(filetam, filepath)
+    except Exception as err:
+        print(f"Lỗi lưu boss chiến trường: {err}")
 
 
 def taidoiphobans():

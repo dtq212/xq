@@ -32,6 +32,9 @@ from thongbao_xq import baosuco
 from tienich_xq import phatam, canhbao
 
 MUCTHIENXU = "Nhiệm Vụ Bang Phái"
+# Nhiệm vụ khác chen chung mục "Nhiệm Vụ Bang Phái" nhưng không phải Thiên Xu Viện: bỏ qua khi tìm nhiệm vụ / mã để huỷ
+# (người dùng 2026-11-29: "Dự Trữ Hỗ Trợ" đôi lúc nằm cùng nhánh với Gửi Thư Nhà)
+MUCBOQUATHIENXU = ("Dự Trữ Hỗ Trợ",)
 NGUOIDUATIN = "Người Đưa Tin"
 # Hồi Bang Phù (Aegis): như Hồi Thành Phù "dGludmF0 2", Hồi Môn Phái "dGludmF0 1"
 LENHHOIBANGPHU = "dGludmF0 3"
@@ -121,6 +124,12 @@ def _khongcach(ten):
     return "".join(c for c in chu if not unicodedata.combining(c) and not c.isspace())
 
 
+def is_mucboquathienxu(ten):
+    # Mục con không phải Thiên Xu Viện (so đầu tên, bỏ "(Xong)" phía sau cũng khớp)
+    ten = _khongcach(ten)
+    return any(ten.startswith(_khongcach(t)) for t in MUCBOQUATHIENXU)
+
+
 def laynhiemvuthienxu(mucs):
     # mucs: [(tên mục, mô tả), ...] của cửa sổ nhiệm vụ -> nhiệm vụ Thiên Xu Viện đang nhận (dict) hoặc None
     is_trongmuc = False
@@ -128,7 +137,7 @@ def laynhiemvuthienxu(mucs):
         if not ten.startswith(" "):
             is_trongmuc = chuanhoaten(ten) == chuanhoaten(MUCTHIENXU)
             continue
-        if is_trongmuc:
+        if is_trongmuc and not is_mucboquathienxu(ten):
             return phantichthienxu(ten.strip(), mota)
     return None
 
@@ -308,7 +317,7 @@ class TacTuThienXu:
         # Có tên mà mô tả còn trống: xin mô tả ("quest intro 1 103 <loại>")
         if nv and not nv["mota"] and not nv["is_xong"]:
             s.setdefault("luctrongmota", time.time())
-            ma = moitruong.get_manhiemvu(MUCTHIENXU)
+            ma = moitruong.get_manhiemvu(MUCTHIENXU, is_mucboquathienxu)
             if ma and time.time() - s.get("lucxinmota", 0.) > GIANCACHXINNHIEMVU:
                 s["lucxinmota"] = time.time()
                 self._logtx(f"Mô tả {nv['ten']} còn trống: gửi \"quest intro {ma[0]} {ma[1]} {ma[2]}\"")
@@ -321,7 +330,7 @@ class TacTuThienXu:
         if nv and nv["is_thatbai"]:
             s["khoadangnhan"] = None
             s["trangthai"] = f"huỷ {nv['ten']} (thất bại / quá thời gian)"
-            self.action_huynhiemvuthatbai(s, MUCTHIENXU, nv, self._logtx)
+            self.action_huynhiemvuthatbai(s, MUCTHIENXU, nv, self._logtx, is_mucboquathienxu)
             return None
         if nv and nv["loai"] == "cuunguy" and nv["tenbang"] and not s["tenbang"]:
             s["tenbang"] = nv["tenbang"]
@@ -380,7 +389,7 @@ class TacTuThienXu:
         if lydohuy:
             s["khoadangnhan"] = None
             s["trangthai"] = f"huỷ {nv['ten']}: {lydohuy}"
-            self.action_huynhiemvuthatbai(s, MUCTHIENXU, nv, lambda chu: self._logtx(f"Huỷ ({lydohuy}): {chu}"))
+            self.action_huynhiemvuthatbai(s, MUCTHIENXU, nv, lambda chu: self._logtx(f"Huỷ ({lydohuy}): {chu}"), is_mucboquathienxu)
             return None
         if nv["loai"] == "truac":
             return self._buoctruac(s, nv)
@@ -720,7 +729,7 @@ class TacTuThienXu:
                         lydohuy = f"Gửi Thư Nhà cho {tennpc} (không biết ở đâu)"
                         s["khoadangnhan"] = None
                         s["trangthai"] = f"huỷ {nv['ten']}: {lydohuy}"
-                        self.action_huynhiemvuthatbai(s, MUCTHIENXU, nv, lambda chu: self._logtx(f"Huỷ ({lydohuy}): {chu}"))
+                        self.action_huynhiemvuthatbai(s, MUCTHIENXU, nv, lambda chu: self._logtx(f"Huỷ ({lydohuy}): {chu}"), is_mucboquathienxu)
                         return None
                     self._ketthucthienxu(f"không biết {tennpc} ở đâu ({viec}): đứng gần NPC đó 1 lần cho Foxia ghi lại vị trí")
                 return yeucau

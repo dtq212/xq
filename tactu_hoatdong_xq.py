@@ -1,11 +1,10 @@
 # Phần hoạt động khác: hội thoại NPC, tạm ngưng khi thấy ẩn thân / người lạ, tổ đội, phục sinh, PK, chặn tăng cấp, khai khoáng, chiến trường, tàng bảo đồ, auto trong game.
 # Mixin của TacTu (tactu_xq.py): chỉ chứa hàm, trạng thái (self._...) khởi tạo trong TacTu.__init__
 import math
+import random
 import re
 import time
 import unicodedata
-import win32gui
-import win32con
 
 from hangso_xq import *
 from tactu_doicau_xq import SOOTRONGGIUDOITANGBAODO, SOTANGBAODOMOICAP
@@ -13,7 +12,16 @@ from tactu_catkho_xq import LYDOCATKHO_DAOBAODO, TENCHUACATKHODAOBAODOs, KHOANGC
 from thongbao_xq import baosuco, LYDOTAMNGUNGTUXA
 from tienich_xq import taithietlap as util_taithietlap, duongdanthietlap as util_duongdanthietlap, phatam, canhbao
 from tienich_xq import laynhomtodoitudongs, donbangthoidiem, layvanglaitodois, layis_nhomtodoibat
+from tienich_xq import laydoiphoban, chuanhoachientruongdoi, taibosschientruong, luubosschientruong, CHEDOCHIENTRUONGs
 from tienich_xq import ghitamngung as util_ghitamngung, xoatamngung as util_xoatamngung
+
+# Đào tàng bảo đồ khi đích không tới được (log 1451 29/11: Tần (265, 180) trong mái đình, tìm đường dừng ở (265, 183) cách 3 ô):
+# cách đích không quá bấy nhiêu ô mà đích là vật cản / đứng yên bấy nhiêu giây thì đào tại chỗ; đào bấy nhiêu lần tấm vẫn còn thì bỏ qua tấm
+KHOANGCACHDAOGANTANGBAODO = 4.
+# Đứng yên thì nới bán kính (log 354 29/11: Tần (236, 209) sau tường, tìm đường dừng cách 6 ô)
+KHOANGCACHDUNGYENDAOTANGBAODO = 10.
+GIAYDUNGYENDAOTANGBAODO = 4.
+SOLANDAOGANTANGBAODO = 3
 
 
 class TacTuHoatDong:
@@ -54,6 +62,11 @@ class TacTuHoatDong:
         if is_tat == self._is_tatbot:
             return
         self._is_tatbot = is_tat
+        # Tạm ngưng (Ctrl+W / nút Tắt): nhả chặn menu để người dùng bấm tay (người dùng 2026-12-01) - tắt ngay cờ ẩn ngầm menu của hook và
+        # không bật lại tới khi bật bot (moitruong._danhdaulenhmomenu)
+        self.moitruong.is_nhamenu = is_tat
+        if is_tat:
+            self.moitruong.action_nhamenungam()
         print(f"[TẮT FOXIA] {'Tắt' if is_tat else 'Bật lại'} Foxia nhân vật này từ bảng điều khiển")
         phatam("Tắt Foxia" if is_tat else "Bật Foxia")
         if is_tat:
@@ -72,7 +85,7 @@ class TacTuHoatDong:
     def action_kiemtraanthan(self):
         # 1) Tự quét: thấy người chơi lạ ẩn thân, hoặc (ở map train) thấy người ngoài danh sách tổ đội, thì ghi nhận
         #    và công bố cho các cửa sổ khác (qua shared_data)
-        # 2) Đang di chuyển theo lộ trình điểm đánh mà mình thấy, hoặc nhân vật khác CÙNG BẢN ĐỒ vừa thấy => ngưng hết mọi hoạt động
+        # 2) Mình thấy (có đi lộ trình hay không), hoặc nhân vật khác CÙNG BẢN ĐỒ vừa thấy => ngưng hết mọi hoạt động
         #    (ẩn thân: THOIGIANTAMNGUNGANTHAN, người lạ: _thoigiantamngungnguoila). Người lạ thì làm theo _chienluocnguoila
         #    (CHIENLUOCNGUOILA_*: ngưng cả máy / chỉ mình / tránh xa / chỉ cảnh báo / bỏ qua)
         thoidiemhientai = time.time()
@@ -80,23 +93,32 @@ class TacTuHoatDong:
             return
         self._thoidiemkiemtraanthangannhat = thoidiemhientai
 
-        # Tân Thủ Thôn / Chu Quốc (BANDOKHONGTANCONGs) là thành an toàn, đông người qua lại: thấy người lạ hay ẩn thân cũng không tạm ngưng,
-        # và không quét/công bố (nhân vật khác chỉ ngưng theo khi cùng bản đồ, mà cùng bản đồ thì cũng đang ở đây)
-        if self.moitruong.get_idbandohientai() in BANDOKHONGTANCONGs:
+        # Khu an toàn (KHUVUCANTOAN_MAP: khu thành 7 nước / Lạc Ấp Chu Quốc / làng Tân Thủ Thôn, khu nhà môn phái) đông người qua lại: thấy
+        # người lạ, ẩn thân hay cả GM cũng không tạm ngưng, và không quét/công bố. Tân Thủ Thôn / Chu Quốc chỉ tính khu thành, không cả bản
+        # đồ (người dùng 2026-11-30; trước đó 29/11 là cả bản đồ)
+        if self.moitruong.get_is_trongkhuvucantoan():
             return
 
         phathien = self._quetnguoichoibatthuong()
         chienluoc = self._laychienluocnguoila()
-        # Mọi chiến lược trừ "tatca": người lạ không công bố cho cửa sổ khác, chỉ xử lý ở nhân vật này và chỉ khi đang đi lộ trình
-        # điểm đánh (như cũ: ô tạm ngưng cũ cũng chỉ ngưng trong trường hợp này). Ẩn thân (ADMIN kiểm tra) thì luôn ngưng
-        if self._is_tudongdichuyendiemdanhxungquanh and chienluoc == CHIENLUOCNGUOILA_TRANH:
+        # Luật người lạ áp dụng mọi nơi, có đi lộ trình điểm đánh hay không (người dùng 2026-12-01, bỏ điều kiện lộ trình cũ).
+        # Riêng phó bản: người ngoài nhóm là chuyện thường, chỉ xét ẩn thân / GM (trừ "toigian" vẫn chạy mọi nơi như cũ).
+        # Mọi chiến lược trừ "tatca": người lạ không công bố cho cửa sổ khác, chỉ xử lý ở nhân vật này. Ẩn thân (ADMIN kiểm tra) thì luôn ngưng
+        is_phoban = self.moitruong.get_idbandohientai() in BANDOPHOBANs or self.moitruong.get_is_phobanmuonbando()
+        if not is_phoban and chienluoc == CHIENLUOCNGUOILA_TRANH:
             # Đã tránh (bỏ quái / đổi điểm đánh) mà người lạ vẫn ở sát mình quá lâu => bám theo, chỉ nhân vật này ngưng
             bamtheo = self._laynguoilabamtheo()
             if bamtheo:
                 self._batdautamngung(f"phát hiện người lạ {bamtheo} bám theo", self._thoigiantamngungnguoila, is_rieng = True)
                 return
-        if phathien and "ẩn thân" not in phathien[0] and chienluoc != CHIENLUOCNGUOILA_TATCA:
-            if self._is_tudongdichuyendiemdanhxungquanh:
+        if phathien and not self._is_motaanthan(phathien[0]) and chienluoc == CHIENLUOCNGUOILA_TOIGIAN:
+            # Tấn công tối giản: mọi nơi (kể cả phó bản, chiến trường), không ngưng / không tránh, chỉ đánh kiểu tối giản
+            if not self._lucnguoilatoigian or thoidiemhientai - self._lucnguoilatoigian > self._thoigiantoigiannguoila:
+                self._canhbaonguoila(phathien[0], "tấn công tối giản")
+            self._lucnguoilatoigian = thoidiemhientai
+            phathien = None
+        if phathien and not self._is_motaanthan(phathien[0]) and (chienluoc != CHIENLUOCNGUOILA_TATCA or is_phoban):
+            if not is_phoban:
                 if chienluoc == CHIENLUOCNGUOILA_MOT:
                     self._batdautamngung(f"phát hiện {phathien[0]}", phathien[1], is_rieng = True)
                     return
@@ -107,34 +129,69 @@ class TacTuHoatDong:
             # Chỉ công bố phát hiện trực tiếp (không công bố trạng thái tạm ngưng) để các nhân vật không gia hạn lẫn nhau mãi
             self._thoidiemphathienanthan = thoidiemhientai
             self._tenanthanphathien, self._thoigiantamngungphathien = phathien
+        # Tắt ô "Ngưng khi gặp GM" (người dùng 2026-11-29: để 1 acc vẫn chạy): vẫn công bố ở trên cho acc khác ngưng, nhưng
+        # nhân vật này không ngưng vì ẩn thân / GM (tự thấy hay acc khác thấy), chỉ báo. Vẫn ghi file tạm ngưng chung (kéo dài mỗi lần thấy)
+        # để chặn tự đăng nhập / giám sát mở lại client cả máy như cũ (người dùng dặn 2026-11-29); file này không làm nhân vật ngưng
+        # (get_is_dangtamngung chỉ xem _thoidiemhettamngung)
+        if not self._is_ngungkhigapgm and phathien and self._is_motaanthan(phathien[0]):
+            thoidiemhet = thoidiemhientai + phathien[1]
+            self._battoigiangm(thoidiemhet, phathien[0])
+            if thoidiemhet >= self._thoidiemhettamngung:
+                util_ghitamngung(self.moitruong.get_idnguoichoi(), thoidiemhet, f"phát hiện {phathien[0]} (vẫn hoạt động)")
+            self._canhbaoanthan(phathien[0])
+            phathien = None
 
-        # Trong phó bản thì luôn kiểm tra (không cần bật lộ trình điểm đánh) nhưng chỉ ngưng vì ẩn thân, người ngoài nhóm trong phó bản là chuyện thường
-        is_chianthan = not self._is_tudongdichuyendiemdanhxungquanh
-        if is_chianthan and not (self.moitruong.get_idbandohientai() in BANDOPHOBANs or self.moitruong.get_is_phobanmuonbando()):
-            # Không đi lộ trình, ngoài phó bản: vẫn ngưng khi chính mình hoặc nhân vật cùng bản đồ thấy tên trong TENANTHANLUONNGUNGs
-            # ẩn thân, trừ khi mình đang bật PK (người dùng dặn 2026-11-18)
-            if self.moitruong.get_idmaupk():
-                return
-            if phathien and self._is_anthanluonngung(phathien[0]):
-                self._batdautamngung(f"phát hiện {phathien[0]}", phathien[1])
-                return
-            phathienkhac = self._layanthantucuasokhac()
-            if phathienkhac and self._is_anthanluonngung(phathienkhac[0]):
-                self._batdautamngung(*phathienkhac)
-            return
-        if phathien and (not is_chianthan or "ẩn thân" in phathien[0]):
+        # Còn lại: người lạ của "tatca" (ngoài phó bản) hoặc ẩn thân / GM (đang bật Ngưng khi gặp GM) => ngưng. GM bật PK cũng ngưng
+        # (người dùng 2026-11-29, bỏ ngoại lệ PK 2026-11-18)
+        if phathien:
             self._batdautamngung(f"phát hiện {phathien[0]}", phathien[1])
             return
         phathienkhac = self._layanthantucuasokhac()
-        # Nhân vật khác thấy người lạ (nó chọn "tatca") thì mình chỉ ngưng theo khi mình cũng chọn "tatca"
-        if phathienkhac and (not (is_chianthan or chienluoc != CHIENLUOCNGUOILA_TATCA) or "ẩn thân" in phathienkhac[0]):
+        # Nhân vật khác thấy người lạ (nó chọn "tatca") thì mình chỉ ngưng theo khi mình cũng chọn "tatca" (trong phó bản thì không)
+        if phathienkhac and ((not is_phoban and chienluoc == CHIENLUOCNGUOILA_TATCA) or self._is_motaanthan(phathienkhac[0])):
             self._batdautamngung(*phathienkhac)
+
+    def _battoigiangm(self, thoidiemhet, mota):
+        # GM / ẩn thân mà không ngưng: Tấn công tối giản tới thoidiemhet (chỉ kéo dài). Log lần đầu, còn thấy thì log gia hạn
+        # tối đa 1 dòng mỗi 60s (người dùng 2026-12-01: trước đây gia hạn im lặng, không biết acc tối giản do GM hay do người lạ)
+        if thoidiemhet <= self._hettoigiangm:
+            return
+        thoidiemhientai = time.time()
+        if thoidiemhientai >= self._hettoigiangm:
+            self.moitruong._inlog(f"[NGƯỜI LẠ] {mota}, không ngưng (tắt Ngưng khi gặp GM): bật Tấn công tối giản "
+                                  f"{int(thoidiemhet - thoidiemhientai)}s")
+            self._lucloggiahantoigiangm = thoidiemhientai
+        elif thoidiemhientai - self._lucloggiahantoigiangm >= 60.:
+            self.moitruong._inlog(f"[NGƯỜI LẠ] Còn thấy {mota}: gia hạn Tấn công tối giản thêm {int(thoidiemhet - thoidiemhientai)}s")
+            self._lucloggiahantoigiangm = thoidiemhientai
+        self._motatoigiangm = mota
+        self._hettoigiangm = thoidiemhet
+
+    def get_is_tancongtoigian(self):
+        # Tấn công tối giản đang có hiệu lực: ô tab Chiến đấu bật, hoặc chiến lược người lạ "Tấn công tối giản" vừa thấy người lạ
+        # (trong ô "Tối giản" giây, _thoigiantoigiannguoila). Mọi chỗ kỹ năng đọc hàm này, không đọc thẳng _is_tancongtoigian (ô người dùng, được lưu)
+        is_gm = time.time() < self._hettoigiangm
+        if is_gm != self._is_dangtoigiangm:
+            self._is_dangtoigiangm = is_gm
+            if not is_gm:
+                self.moitruong._inlog(f"[NGƯỜI LẠ] Hết Tấn công tối giản do GM / ẩn thân ({self._motatoigiangm}): "
+                                      f"không thấy quá {int(THOIGIANTAMNGUNGANTHAN)}s")
+        if self._is_tancongtoigian or is_gm:
+            return True
+        is_nguoila = bool(self._lucnguoilatoigian) and self._laychienluocnguoila() == CHIENLUOCNGUOILA_TOIGIAN \
+            and time.time() - self._lucnguoilatoigian <= self._thoigiantoigiannguoila
+        if is_nguoila != self._is_dangtoigiannguoila:
+            self._is_dangtoigiannguoila = is_nguoila
+            self.moitruong._inlog("[NGƯỜI LẠ] " + ("Thấy người lạ: bật Tấn công tối giản" if is_nguoila
+                                                   else f"Người lạ khuất quá {int(self._thoigiantoigiannguoila)}s: đánh bình thường lại"))
+        return is_nguoila
 
     def _laychienluocnguoila(self):
         # Đang kéo cấp (mọi vai, kể cả kéo gà A-Z): bãi / Phong Yêu Kính đông người, thấy người lạ không làm gì, không công bố cho cửa sổ
         # khác (người dùng dặn 2026-11-08). Bật Tự động khai khoáng cũng vậy: bãi khoáng đông người (người dùng dặn 2026-11-10)
         if self._keocap or self._is_tudongkhaikhoang:
             return CHIENLUOCNGUOILA_BOQUA
+        # Chiến trường vẫn áp dụng luật người lạ như mọi nơi (người dùng 2026-12-01, bỏ bản tắt luật trong chiến trường)
         return self._chienluocnguoila
 
     def _laynguoilabamtheo(self):
@@ -181,16 +238,22 @@ class TacTuHoatDong:
         return any(math.dist((x, y), toado) <= self._bankinhtranhnguoila for toado in toadonguoilas)
 
     @staticmethod
-    def _is_anthanluonngung(mota):
-        # mota: "<tên> ẩn thân" (tự thấy) hoặc "<nhân vật> phát hiện <tên> ẩn thân" (cửa sổ khác thấy) -> tên có trong TENANTHANLUONNGUNGs
-        if not mota or not mota.endswith(" ẩn thân"):
-            return False
-        ten = mota[:-len(" ẩn thân")].rsplit(" phát hiện ", 1)[-1]
-
+    def _is_tengm(ten):
+        # Tên có trong TENGMs, so sau khi bỏ dấu, bỏ khoảng trắng, chữ thường, khớp nguyên tên
         def gon(chu):
-            chu = "".join(c for c in unicodedata.normalize("NFD", chu) if not unicodedata.combining(c))
+            chu = "".join(c for c in unicodedata.normalize("NFD", chu or "") if not unicodedata.combining(c))
             return "".join(chu.replace("đ", "d").replace("Đ", "D").split()).lower()
-        return gon(ten) in {gon(t) for t in TENANTHANLUONNGUNGs}
+        return gon(ten) in {gon(t) for t in TENGMs}
+
+    @staticmethod
+    def _is_motaadmin(mota):
+        # mota: "<tên> (GM)" (tự thấy) hoặc "<nhân vật> phát hiện <tên> (GM)" (cửa sổ khác thấy): người chơi tên trong TENGMs
+        return bool(mota) and mota.endswith(" (GM)")
+
+    @classmethod
+    def _is_motaanthan(cls, mota):
+        # Loại phát hiện luôn ngưng cả máy (không theo chiến lược người lạ): người ẩn thân bất kỳ hoặc GM
+        return bool(mota) and (mota.endswith(" ẩn thân") or cls._is_motaadmin(mota))
 
     def _canhbaonguoila(self, mota, hanhdong = "không tạm ngưng"):
         # Thấy người lạ mà không tạm ngưng (chỉ cảnh báo / tránh xa): phát âm + tin Telegram (theo 2 ô tuỳ chọn thông báo), tối đa 1 lần
@@ -203,6 +266,16 @@ class TacTuHoatDong:
         canhbao(self.moitruong, "Phát hiện người lạ", is_phatam = self._is_phatamnguoila)
         if self._is_telegramnguoila:
             baosuco(self.moitruong, "tamngung", f"Phát hiện {mota} ({hanhdong})", khoa = mota)
+
+    def _canhbaoanthan(self, mota):
+        # Thấy ẩn thân / GM khi đã tắt "Ngưng khi gặp GM": phát âm + Telegram (ẩn thân luôn báo), tối đa 1 lần mỗi THOIGIANTAMNGUNGANTHAN giây
+        thoidiemhientai = time.time()
+        if thoidiemhientai - self._thoidiemcanhbaoanthan < THOIGIANTAMNGUNGANTHAN:
+            return
+        self._thoidiemcanhbaoanthan = thoidiemhientai
+        print(f"[CẢNH BÁO] Phát hiện {mota} (đã tắt Ngưng khi gặp GM, nhân vật này vẫn hoạt động)")
+        canhbao(self.moitruong, "Phát hiện ẩn thân, vẫn hoạt động")
+        baosuco(self.moitruong, "tamngung", f"Phát hiện {mota}, nhân vật này vẫn hoạt động (đã tắt Ngưng khi gặp GM)", khoa = mota)
 
     def _layidnguoichoicungmays(self):
         # ID các nhân vật đang chạy ở mọi cửa sổ trên máy này (qua shared_data)
@@ -221,7 +294,8 @@ class TacTuHoatDong:
         return idnguoichoi == idnhanvathientai or idnguoichoi in idcungmays or idnguoichoi in idcungnhoms or idnguoichoi in self.get_idnguoiquens()
 
     def _quetnguoichoibatthuong(self):
-        # Trả về (mô tả, số giây tạm ngưng): ("X ẩn thân", THOIGIANTAMNGUNGANTHAN) / ("người lạ X", _thoigiantamngungnguoila) hoặc None.
+        # Trả về (mô tả, số giây tạm ngưng): ("X (GM)", THOIGIANTAMNGUNGANTHAN) tên trong TENGMs (ẩn thân hay không) / ("X ẩn thân",
+        # THOIGIANTAMNGUNGANTHAN) / ("người lạ X", _thoigiantamngungnguoila) hoặc None, ưu tiên theo thứ tự đó.
         # Người lạ (map train) được ghi vào _nguoilas (chỗ đứng, lúc thấy đầu / cuối, lúc bắt đầu ở sát mình) cho chiến lược tránh / bám
         # theo; chỉ trả về người lạ đã ở lại >= _thoigianphanungnguoila giây (người đi ngang qua thì bỏ qua)
         idnhanvathientai = self.moitruong.get_idnguoichoi()
@@ -238,6 +312,7 @@ class TacTuHoatDong:
                 self._nguoilas.pop(idcu, None)
         toadobanthan = None
         nguoila = None
+        anthan = None
         # Bản chụp chỉ có nhân vật còn tồn tại: bỏ được ô đối tượng còn sót (nhân vật đã rời đi / chưa tải xong), không báo nhầm người lạ
         for diachidoituong in self.moitruong.get_diachinhanvattontais():
             if not self.moitruong.get_is_nguoichoi(diachidoituong):
@@ -248,9 +323,12 @@ class TacTuHoatDong:
             if self.moitruong.get_khoangcach(diachidoituong) > KHOANGCACHTOANMANHINH:
                 continue
             tendoituong = self.moitruong.get_tendoituong(diachidoituong) or str(idnguoichoi)
+            if self._is_tengm(tendoituong):
+                return f"{tendoituong} (GM)", THOIGIANTAMNGUNGANTHAN
             if self.moitruong.get_is_nhanvatanthan(diachidoituong):
-                # Ẩn thân luôn ưu tiên báo trước (thời gian tạm ngưng dài hơn)
-                return f"{tendoituong} ẩn thân", THOIGIANTAMNGUNGANTHAN
+                # Ẩn thân ưu tiên báo trước người lạ (thời gian tạm ngưng dài hơn); quét tiếp để còn thấy GM
+                anthan = anthan or (f"{tendoituong} ẩn thân", THOIGIANTAMNGUNGANTHAN)
+                continue
             if not is_maptrain:
                 continue
             toado = tuple(self.moitruong.get_toado(diachidoituong))
@@ -267,7 +345,7 @@ class TacTuHoatDong:
                 banghi["gandau"] = 0.
             if nguoila is None and thoidiemhientai - banghi["thaydau"] >= self._thoigianphanungnguoila:
                 nguoila = f"người lạ {tendoituong}", self._thoigiantamngungnguoila
-        return nguoila
+        return anthan or nguoila
 
     def _layanthantucuasokhac(self):
         # Nhân vật khác cùng bản đồ vừa tự phát hiện (trong vài giây gần đây) => (lý do, số giây) để tạm ngưng theo.
@@ -286,6 +364,11 @@ class TacTuHoatDong:
             if not self.moitruong.get_is_cungbando(info, idbandohientai):
                 continue
             if time.time() - info.get("_thoidiemphathienanthan", 0.) > THOIGIANCHIASEANTHAN:
+                continue
+            if not self._is_ngungkhigapgm and self._is_motaanthan(info.get("_tenanthanphathien")):
+                # Không ngưng theo, nhưng đánh kiểu tối giản suốt thời gian acc kia ngưng
+                self._battoigiangm(info.get("_thoidiemphathienanthan", 0.) + (info.get("_thoigiantamngungphathien") or THOIGIANTAMNGUNGANTHAN),
+                                   f"{info.get('tennhanvat') or idcuaso} phát hiện {info.get('_tenanthanphathien')}")
                 continue
             thoigian = info.get("_thoigiantamngungphathien") or THOIGIANTAMNGUNGANTHAN
             if ketqua is None or thoigian > ketqua[1]:
@@ -312,8 +395,9 @@ class TacTuHoatDong:
                 canhbao(self.moitruong, "Tạm ngưng từ xa")
             else:
                 # Người lạ: phát âm / Telegram theo 2 ô tuỳ chọn thông báo (người dùng 2026-11-26: điếc tai, phiền). Ẩn thân luôn báo
-                is_anthan = "ẩn thân" in lydo
-                canhbao(self.moitruong, "Phát hiện ẩn thân, tạm ngưng" if is_anthan else "Phát hiện người lạ, tạm ngưng",
+                is_anthan = self._is_motaanthan(lydo)
+                canhbao(self.moitruong, ("Phát hiện GM, tạm ngưng" if self._is_motaadmin(lydo) else "Phát hiện ẩn thân, tạm ngưng") if is_anthan
+                        else "Phát hiện người lạ, tạm ngưng",
                         is_phatam = is_anthan or self._is_phatamnguoila)
                 # Chỉ nhân vật tự phát hiện ("phát hiện <tên>") báo, các nhân vật ngưng theo ("<ai đó> phát hiện ...") thì không, cho
                 # 1 lần phát hiện chỉ ra 1 tin
@@ -381,10 +465,24 @@ class TacTuHoatDong:
             return []
         if moitruong.get_is_cohieuungs((), None) is None:
             return cu
+        # Trong thành không ai buff (KYNANGKHONGBUFFTRONGTHANHs, người buff ở gần mình cũng trong thành): không chờ buff
+        if moitruong.get_is_trongnoithanh():
+            self._buffnhomthieu = (time.time(), [])
+            return []
         idbando = moitruong.get_idbandohientai()
         vanglais = layvanglaitodois()
+        # Người buff phải đang ở GẦN mình (người dùng 2026-11-29: cần buff thì mới cho vãng lai vào, người buff ở xa thì ở ngoài):
+        # trong KHOANGCACHBATDAUCHAYTOIBUFF ô (ô vuông max(|dx|,|dy|), như tầm nhìn chạy tới buff của Vân Mộng Cốc)
+        x, y = moitruong.get_toado()
+
+        def gan(info):
+            try:
+                return max(abs(info["x"] - x), abs(info["y"] - y)) <= KHOANGCACHBATDAUCHAYTOIBUFF
+            except (KeyError, TypeError):
+                return False
+
         monphaibuffs = {info.get("tenmonphai") for id_, info in botkhacs.items() if id_ in nhom and id_ not in vanglais
-                        and info.get("tenbando") == idbando and info.get("_is_tudongsudungkynang")}
+                        and info.get("tenbando") == idbando and info.get("_is_tudongsudungkynang") and gan(info)}
 
         def thieu(idhieuung):
             conlai = moitruong.get_thoigianconlaihieuung(idhieuung, is_hieuungcoloi = 1)
@@ -421,6 +519,22 @@ class TacTuHoatDong:
                 dem[info["idtruongnhom"]] = dem.get(info["idtruongnhom"], 0) + 1
         return max(dem, key = dem.get) if dem else 0
 
+    def _layidvanglaigiucho(self, nhom, botkhacs, idbando):
+        # Vãng lai giữ chỗ (người dùng 2026-11-29): vãng lai đứng trên cùng trong nhóm todoi.json (thứ tự Sửa nhóm) đang chạy bot, bật Tổ
+        # đội tự động, Ở BẢN ĐỒ NÀO CŨNG ĐƯỢC (tổ đội mời từ xa được). Người này luôn chiếm slot cuối của nhóm; vãng lai khác chỉ vào khi
+        # thiếu buff nhóm có người buff ở gần, đủ buff thì rời trả chỗ. Chỉ khi người trên cùng offline thì người kế giữ chỗ. -> ID hoặc 0
+        idtoi = self.moitruong.get_idnguoichoi()
+        vanglais = layvanglaitodois()
+        for i in nhom:
+            if i not in vanglais:
+                continue
+            if i == idtoi:
+                return i
+            info = botkhacs.get(i)
+            if info and info.get("_is_tudongtodoi"):
+                return i
+        return 0
+
     def _xulyvanglai(self, nhom, botkhacs, idbando):
         # Mình là thành viên vãng lai và có nhóm chính (thường trực) cùng bản đồ: nhóm giữ đủ số tối đa (Aegis 5), vãng lai
         # đang trong nhóm chỉ nhường slot (tự rời) khi có vãng lai khác ngoài nhóm cần buff nhóm mà nhóm hết chỗ; ngoài nhóm thì chỉ
@@ -447,6 +561,10 @@ class TacTuHoatDong:
 
         is_trongnhom = moitruong.get_is_dangnamtrongnhom()
         idtruongnhom = moitruong.get_idnguoichoitruongnhom() if is_trongnhom else 0
+        # Đang ở nhóm do thường trực làm trưởng nhóm (mời từ xa, mình ở bản đồ khác): đó là nhóm chính, vẫn giữ / nhường slot như thường
+        # (người dùng 2026-11-29: tổ đội mời ở đâu cũng được, vãng lai giữ chỗ không cần cùng bản đồ)
+        if is_trongnhom and idtruongnhom in thuongtrucs and idtruongnhom in botkhacs:
+            idchinh = idtruongnhom
         if is_trongnhom and (not idchinh or idtruongnhom != idchinh):
             # Không phải nhóm chính cùng bản đồ: ở yên, chỉ rời nhóm do vãng lai tự ghép với nhau (trưởng nhóm là vãng lai cùng nhóm
             # todoi.json, trong nhóm không có thường trực nào) để thường trực mời được. Nhóm thường trực mời từ xa / người ngoài lập thì giữ
@@ -478,9 +596,13 @@ class TacTuHoatDong:
             moitruong.action_kiemtravadongyloimoinhom(thuongtrucs)
             return True
         canbuffs = self._tinhbuffnhomthieu(nhom, botkhacs)
+        idgiucho = self._layidvanglaigiucho(nhom, botkhacs, idbando)
+        is_giucho = idgiucho == idtoi
         if not is_trongnhom:
             s["lucvaonhom"] = 0.
-            is_nghi = not canbuffs and now - s["lucnhuong"] < THOIGIANVANGLAINGHISAUNHUONG
+            # Người giữ chỗ không nghỉ sau khi nhường: trưởng nhóm còn vãng lai cần buff thì chỉ mời họ (_locvanglaimoi), họ đủ buff rời
+            # ra là phải vào lại ngay cho nhóm đủ người
+            is_nghi = not is_giucho and not canbuffs and now - s["lucnhuong"] < THOIGIANVANGLAINGHISAUNHUONG
             if is_nghi:
                 self._ghitrangthaivanglai(f"vừa nhường slot, nghỉ {int(THOIGIANVANGLAINGHISAUNHUONG - (now - s['lucnhuong']))}s")
                 return True
@@ -495,39 +617,58 @@ class TacTuHoatDong:
             s["lucvaonhom"] = now
         thanhviens = list(moitruong.get_danhsachidnguoichoithanhviennhoms() or ())
 
+        bandochinh = (botkhacs.get(idchinh) or {}).get("tenbando") or idbando
+
         def ngoainhom(i):
-            # Người chạy bot cùng nhóm tổ đội, cùng bản đồ, chưa ở nhóm chính
-            return i != idtoi and i not in thanhviens and i in botkhacs and botkhacs[i].get("tenbando") == idbando                 and botkhacs[i].get("idtruongnhom") != idchinh
+            # Thường trực chạy bot cùng nhóm tổ đội, cùng bản đồ với trưởng nhóm chính, chưa ở nhóm chính
+            return i != idtoi and i not in thanhviens and i in botkhacs and botkhacs[i].get("tenbando") == bandochinh \
+                and botkhacs[i].get("idtruongnhom") != idchinh
+
+        def vlranh(i):
+            # Vãng lai chạy bot ở bản đồ bất kỳ (mời từ xa được), đang không ở nhóm nào
+            return i != idtoi and i not in thanhviens and i in botkhacs and not botkhacs[i].get("idtruongnhom")
 
         # Thường trực bắt buộc luôn trong nhóm: thường trực quay lại (vừa online / về bản đồ / rời nhóm phụ) mà nhóm đầy thì vãng lai
         # nhường ngay, không chờ đủ buff. Chỉ tính người đang bật Tổ đội tự động (nhóm bật, không bị tạm tắt riêng)
         ttngoais = [i for i in nhom if i not in vanglais and ngoainhom(i) and botkhacs[i].get("_is_tudongtodoi")]
-        canngoais = [i for i in nhom if i in vanglais and ngoainhom(i) and vl(i).get("canbuffs")]
+        # canbuffs của vãng lai chỉ có buff mà người buff thường trực đang đứng gần họ (_tinhbuffnhomthieu)
+        canngoais = [i for i in nhom if i in vanglais and vlranh(i) and vl(i).get("canbuffs")]
         controng = max(0, moitruong.get_soluongthanhviennhomtoida() - len(thanhviens))
         thieucho_tt = max(0, len(ttngoais) - controng)
         thieucho_vl = max(0, len(canngoais) - max(0, controng - len(ttngoais)))
-        if not thieucho_tt and not thieucho_vl:
-            self._ghitrangthaivanglai(f"giữ slot nhóm {ten(idchinh)}" + (f", chờ buff {', '.join(canbuffs)}" if canbuffs else ""))
-            return True
-
         def damoivao(lucvao):
             return lucvao and now - lucvao >= THOIGIANVANGLAIOTOITHIEU
+
+        if not thieucho_tt and not thieucho_vl:
+            # Mình không phải người giữ chỗ và không còn cần buff nhóm nào (có người buff ở gần): rời, chỗ để người giữ chỗ (người dùng
+            # 2026-11-29: cần buff mới cho vào, không thì ở ngoài)
+            if not is_giucho and idgiucho and not canbuffs and damoivao(s["lucvaonhom"]):
+                lydo = f"hết cần buff, trả slot cho {ten(idgiucho)} (vãng lai giữ chỗ)"
+                self._ghitrangthaivanglai(f"nhường slot: {lydo}")
+                s["lucnhuong"] = now
+                if now - s["lucroi"] > 1.5:
+                    s["lucroi"] = now
+                    moitruong.action_thoatkhoinhom()
+                return True
+            self._ghitrangthaivanglai(f"giữ slot nhóm {ten(idchinh)}" + (" (giữ chỗ)" if is_giucho else "")
+                                      + (f", chờ buff {', '.join(canbuffs)}" if canbuffs else ""))
+            return True
 
         def duocnhuong(cb, lucvao):
             # Cho vãng lai cần buff: chỉ khi đã đủ buff (vừa vào thì chưa xét). Bỏ nhánh "chờ quá THOIGIANVANGLAICHOBUFF giây" 2026-11-28:
             # người buff ở xa thì vãng lai chưa được buff cũng tự rời (người dùng báo)
             return damoivao(lucvao) and not cb
 
-        # Vãng lai trong nhóm (cả mình), người đủ buff trước rồi người vào sớm nhất: thieucho_tt người đầu (đã vào đủ lâu) nhường cho
-        # thường trực, rồi thieucho_vl người kế (đủ điều kiện duocnhuong) nhường cho vãng lai cần buff
-        ungviens = [(bool(canbuffs), s["lucvaonhom"], idtoi)]
+        # Vãng lai trong nhóm (cả mình), người giữ chỗ nhường sau cùng, rồi người đủ buff trước, người vào sớm nhất: thieucho_tt người đầu
+        # (đã vào đủ lâu) nhường cho thường trực, rồi thieucho_vl người kế (đủ điều kiện duocnhuong) nhường cho vãng lai cần buff
+        ungviens = [(is_giucho, bool(canbuffs), s["lucvaonhom"], idtoi)]
         for i in thanhviens:
             if i != idtoi and i in vanglais and i in botkhacs:
                 d = vl(i)
-                ungviens.append((bool(d.get("canbuffs")), d.get("lucvaonhom") or 0., i))
+                ungviens.append((i == idgiucho, bool(d.get("canbuffs")), d.get("lucvaonhom") or 0., i))
         ungviens.sort()
-        roi_tt = [u[2] for u in ungviens if damoivao(u[1])][:thieucho_tt]
-        roi_vl = [u[2] for u in ungviens if u[2] not in roi_tt and duocnhuong(u[0], u[1])][:thieucho_vl]
+        roi_tt = [u[3] for u in ungviens if damoivao(u[2])][:thieucho_tt]
+        roi_vl = [u[3] for u in ungviens if u[3] not in roi_tt and duocnhuong(u[1], u[2])][:thieucho_vl]
         if idtoi in roi_tt:
             lydo = f"thường trực {', '.join(ten(i) for i in ttngoais[:thieucho_tt])} quay lại"
         elif idtoi in roi_vl:
@@ -548,20 +689,21 @@ class TacTuHoatDong:
             moitruong.action_thoatkhoinhom()
         return True
 
-    def _locvanglaimoi(self, chuavaos, botkhacs):
-        # Trưởng nhóm thường trực mời: thường trực trước như cũ; vãng lai cần buff nhóm thì chỉ mời họ, không ai cần thì mời vãng lai
-        # chưa nhường gần đây cho đủ nhóm (vừa nhường THOIGIANVANGLAINGHISAUNHUONG giây thì chừa chỗ cho người cần buff)
+    def _locvanglaimoi(self, chuavaos, botkhacs, nhom, thanhviens):
+        # Trưởng nhóm thường trực mời: thường trực trước như cũ; vãng lai cần buff nhóm (có người buff đứng gần họ) thì chỉ mời họ, không
+        # ai cần thì chỉ mời vãng lai giữ chỗ (_layidvanglaigiucho). Vãng lai khác không cần buff thì để ngoài (người dùng 2026-11-29).
+        # Vãng lai mời từ xa được: xét cả người ở bản đồ khác đang không ở nhóm nào
         vanglais = layvanglaitodois()
         if not vanglais:
             return chuavaos
-        now = time.time()
         thuongtrucs = [i for i in chuavaos if i not in vanglais]
-        vls = [i for i in chuavaos if i in vanglais]
+        vls = [i for i in nhom if i in vanglais and i not in thanhviens and i in botkhacs
+               and (i in chuavaos or not botkhacs[i].get("idtruongnhom"))]
         canbuffs = [i for i in vls if ((botkhacs.get(i) or {}).get("_vanglai") or {}).get("canbuffs")]
         if canbuffs:
             return thuongtrucs + canbuffs
-        return thuongtrucs + [i for i in vls
-                              if now - (((botkhacs.get(i) or {}).get("_vanglai") or {}).get("lucnhuong") or 0.) >= THOIGIANVANGLAINGHISAUNHUONG]
+        idgiucho = self._layidvanglaigiucho(nhom, botkhacs, self.moitruong.get_idbandohientai())
+        return thuongtrucs + ([idgiucho] if idgiucho in vls else [])
 
     def _moilanluot(self, s, chuavaos, botkhacs):
         # Mời lần lượt từng người (Tổ đội tự động, đội phó bản lập nhóm), s: {"dangmoi": ID đang mời, "lucmoi"}. Trưởng nhóm có lời mời đang
@@ -644,6 +786,9 @@ class TacTuHoatDong:
                 or self._is_canbufflaitoanbang(diachi, idhieuung)
 
         thieus = []
+        # Trong thành không buff (KYNANGKHONGBUFFTRONGTHANHs): không chờ buff, coi như đã xong
+        if moitruong.get_is_trongnoithanh():
+            return thieus
         if tenmonphai == "vanmongcoc":
             is_canngancham, is_cankimcham = self._loaichamcanbuff(moitruong.get_tenmonphai(diachi), moitruong.get_idloaivukhi(diachi))
             if is_canngancham and moitruong.get_is_kynangdahoc(VITRIKYNANG_NGANCHAMDOACH) and thieu(HIEUUNGKYNANG_NGANCHAMDOACH):
@@ -959,7 +1104,7 @@ class TacTuHoatDong:
                 chuavaos = [i for i in dongdoicanxulys + [id_ for id_ in nguoichoilecungbandos if id_ not in dongdoicanxulys]
                             if i not in danhsachthanhviens]
                 botkhacs = self._laybotkhacs()
-                chuavaos = self._locvanglaimoi(chuavaos, botkhacs)
+                chuavaos = self._locvanglaimoi(chuavaos, botkhacs, danhsachuutientodoi, danhsachthanhviens)
                 if chuavaos:
                     sansangs, _ = self._moilanluot(self._moiluottodoitudong, chuavaos, botkhacs)
                     # Luồng tổ đội nhanh (_moitieptodoitudong) mời ngay người kế trong danh sách này khi người đang mời đã vào
@@ -1321,18 +1466,492 @@ class TacTuHoatDong:
                 "is_khongcatgoc": True,
             }
 
+    # --- Chiến trường theo đội phó bản (việc "chientruong" ở bảng Phó bản chung, người dùng 2026-12-01) ----------------------------
+    # Trưởng đội lập nhóm đủ đội rồi bật việc cho cả đội (tactu_doiphoban_xq); thành viên bật cùng việc và Theo sau trưởng đội.
+    # Việc = bật ô Đi chiến trường (nhớ ô gốc để trả) + ngoài Chu Quốc / chiến trường thì tự về Chu Quốc; đăng ký / Tiến vào theo menu
+    # Trương Quả Lão (_xulymenuchientruong). Trong trận theo chế độ của đội (tienich_xq.CHEDOCHIENTRUONGs, _xulybosschientruong):
+    # đánh hết boss / đánh boss trên đường tới boss cuối / chỉ đánh boss cuối (thành viên Theo sau trưởng đội), hoặc đứng chờ: chỉ
+    # đăng ký vào cho có chỗ, đứng yên chỗ vào (tắt Theo sau + lộ trình điểm đánh trong trận, ra trận thì trả lại).
+    # 1 vòng = 1 trận: vào bản đồ BANDO_CHIENTRUONG rồi ra lại. Đủ số vòng đặt ở bảng (0 = không giới hạn) thì xong, sang việc kế
+    def _giaychovaochientruong(self):
+        # Số giây chờ trước khi Tiến vào (khi đã được vào theo luật đội): các nhân vật lệch nhau ~1s (người dùng 2026-12-01)
+        if self._doiphoban:
+            return random.uniform(*THOIGIANCHOVAOCHIENTRUONGTRUONGDOI)
+        tv = self._doiphobantv
+        if tv:
+            thanhviens = (laydoiphoban(tv["ma"]) or {}).get("thanhviens") or []
+            idtoi = self.moitruong.get_idnguoichoi()
+            thutu = thanhviens.index(idtoi) if idtoi in thanhviens else 1
+            return max(1, thutu) * GIANCACHVAOCHIENTRUONG + random.uniform(0., 0.3)
+        return random.uniform(*THOIGIANCHOVAOCHIENTRUONG)
+
+    def _lydochuavaochientruong(self):
+        # Luật đội (người dùng 2026-12-01 "chờ đủ đội nhóm mới cho vào"): "" = được Tiến vào. Trưởng đội: mọi thành viên đội phải đang
+        # trong nhóm với mình (mình làm trưởng nhóm). Thành viên: trưởng đội phải vào trận trước. Không theo đội thì luôn được
+        moitruong = self.moitruong
+        if self._doiphoban:
+            doi = laydoiphoban(self._doiphoban["ma"]) or {}
+            is_trongnhom = moitruong.get_is_dangnamtrongnhom()
+            trongnhoms = set(moitruong.get_danhsachidnguoichoithanhviennhoms() or ()) if is_trongnhom else set()
+            thieus = [i for i in (doi.get("thanhviens") or [])[1:] if i not in trongnhoms]
+            if thieus:
+                return f"chờ đủ đội trong nhóm mới vào (thiếu {', '.join(self._tenidnguoichoi(i) for i in thieus)})"
+            if not moitruong.get_is_truongnhom():
+                return "chờ làm trưởng nhóm mới vào"
+            return ""
+        if self._doiphobantv and not self._is_truongdoitrongchientruong():
+            return "chờ trưởng đội vào trận trước"
+        return ""
+
+    def _is_truongdoitrongchientruong(self):
+        # Thành viên đội: trưởng đội đang ở trong chiến trường (shared_data, cùng máy / LAN)
+        tv = self._doiphobantv
+        if not tv:
+            return False
+        info = self._laybotkhacs().get(int(tv["idtruong"])) or {}
+        return info.get("tenbando") == BANDO_CHIENTRUONG
+
+    def _is_chanlapnhomchientruong(self, idnguoichoi):
+        # Một người trong chiến trường, một người ngoài thì KHÔNG mời / nhận nhóm của nhau (người dùng 2026-12-01: trưởng nhóm 1451 ở Chu
+        # Quốc mời mãi 1163 đang trong trận, game báo "Trong Chiến Trường 2 phe đối địch không thể lập nhóm"). Chỉ biết bản đồ của bot
+        # khác (shared_data "tenbando", nhớ 1s); người ngoài không chạy bot thì không chặn
+        now = time.time()
+        luc, bandos = self._bonhobandobotkhac
+        if now - luc > 1.:
+            bandos = {i: info.get("tenbando") == BANDO_CHIENTRUONG for i, info in self._laybotkhacs().items()}
+            self._bonhobandobotkhac = (now, bandos)
+        try:
+            idnguoichoi = int(idnguoichoi)
+        except (TypeError, ValueError):
+            return False
+        if idnguoichoi not in bandos:
+            return False
+        is_toitrong = self.moitruong.get_idbandohientai() == BANDO_CHIENTRUONG
+        if bandos[idnguoichoi] == is_toitrong:
+            return False
+        if now - self._luclogchannhom.get(idnguoichoi, 0.) > 30.:
+            self._luclogchannhom[idnguoichoi] = now
+            self.moitruong._inlog(f"[CHIẾN TRƯỜNG] Không lập nhóm với {self._tenidnguoichoi(idnguoichoi)}: "
+                                  + ("mình trong chiến trường, người đó ở ngoài" if is_toitrong else "người đó đang trong chiến trường, mình ở ngoài"))
+        return True
+
+    def batdau_chientruong(self):
+        if self._chientruong:
+            return
+        self._chientruong = {"batdau": time.time(), "sotran": 0, "is_trong": self.moitruong.get_idbandohientai() == BANDO_CHIENTRUONG,
+                             "trangthai": "bắt đầu", "luccauhinh": 0., "cauhinh": chuanhoachientruongdoi(None), "bossxong": set(),
+                             "bossden": None, "bossbiet": taibosschientruong(), "bossthay": [],
+                             "tuychoncu": {"_is_tudongdichientruong": self._is_tudongdichientruong}}
+        self._is_tudongdichientruong = True
+        self._menuchientruong = None
+        self.moitruong._inlog("[CHIẾN TRƯỜNG] Bắt đầu đi chiến trường (theo đội)")
+        phatam("Bắt đầu đi chiến trường")
+
+    def huy_chientruong(self):
+        if self._chientruong:
+            self._ketthucchientruong("Đã dừng Chiến trường (bấm tay)")
+
+    def get_is_dangchientruong(self):
+        return bool(self._chientruong)
+
+    def get_is_chientruongdichuyen(self):
+        # Đang tự về Chu Quốc (ngoài Chu Quốc / chiến trường): không chọn quái dọc đường
+        return bool(self._chientruong) and self.moitruong.get_idbandohientai() not in (BANDO_CHUQUOC, BANDO_CHIENTRUONG)
+
+    def get_trangthaichientruong(self):
+        s = self._chientruong
+        if s:
+            return f"Chiến trường – {CHEDOCHIENTRUONGs[s['cauhinh']['chedo']]} (xong {s['sotran']} trận): {s['trangthai']}"
+        return self._ketquachientruong or ""
+
+    def _ketthucchientruong(self, thongbao):
+        s = self._chientruong
+        self._chientruong = None
+        self._menuchientruong = None
+        self._tradungchochientruong(s)
+        for thuoctinh, giatri in ((s or {}).get("tuychoncu") or {}).items():
+            setattr(self, thuoctinh, giatri)
+        if s and s["sotran"] and "trận" not in thongbao:
+            thongbao += f" (phiên này {s['sotran']} trận)"
+        self.moitruong._inlog(f"[CHIẾN TRƯỜNG] {thongbao}")
+        self._ketquachientruong = f"{time.strftime('%H:%M')} {thongbao}"
+        self._ghiketthucviec("chientruong", thongbao)
+        phatam("Kết thúc chiến trường")
+
+    def _laycauhinhchientruong(self, s):
+        # Chế độ / danh sách boss của đội (trưởng đội: doiphoban.json, thành viên: share trưởng đội), đọc lại mỗi 2s để sửa giữa chừng
+        # có tác dụng; không theo đội (bật tay) thì mặc định
+        now = time.time()
+        if now - s["luccauhinh"] >= 2.:
+            ct = None
+            if self._doiphoban:
+                ct = (laydoiphoban(self._doiphoban["ma"]) or {}).get("chientruong")
+            elif self._doiphobantv:
+                ct = (self._laydoicuatoi() or {}).get("chientruong")
+            ct = chuanhoachientruongdoi(ct)
+            if ct != s["cauhinh"] or not s["luccauhinh"]:
+                self.moitruong._inlog(f"[CHIẾN TRƯỜNG] Chế độ: {CHEDOCHIENTRUONGs[ct['chedo']]}")
+            s.update(luccauhinh = now, cauhinh = ct)
+        return s["cauhinh"]
+
+    def _tradungchochientruong(self, s):
+        # Ra trận / thôi việc / đổi chế độ: trả Theo sau + lộ trình điểm đánh đã tắt khi đứng chờ
+        cu = (s or {}).pop("dungchocu", None)
+        if cu:
+            self._is_tudongtheosau, self._is_tudongdichuyendiemdanhxungquanh = cu
+
+    def _buocchientruongdoi(self):
+        # Đếm trận (ra khỏi bản đồ chiến trường = xong 1 trận), đủ số vòng đội đặt thì kết thúc (chỉ ở ngoài chiến trường), chế độ đứng
+        # chờ, cập nhật trạng thái cho bảng Phó bản chung
+        s = self._chientruong
+        if not s:
+            return
+        # Ô Đi chiến trường phải giữ bật suốt việc (reset cấu hình / nạp thiết lập có thể tắt): bật lại
+        self._is_tudongdichientruong = True
+        ct = self._laycauhinhchientruong(s)
+        idbando = self.moitruong.get_idbandohientai()
+        is_trong = idbando == BANDO_CHIENTRUONG
+        if s["is_trong"] and not is_trong and idbando:
+            s["sotran"] += 1
+            self.moitruong._inlog(f"[CHIẾN TRƯỜNG] Xong trận thứ {s['sotran']} (ra {laytenbando(idbando)})")
+        if not s["is_trong"] and is_trong:
+            # Trận mới: đánh lại boss từ đầu, đọc lại boss đã biết (acc khác có thể vừa ghi thêm)
+            s.update(bossxong = set(), bossden = None, bossbiet = taibosschientruong(), lucvaotran = time.time(), dataphop = False)
+        if idbando:
+            s["is_trong"] = is_trong
+        # Đứng chờ: trong trận tắt Theo sau + lộ trình điểm đánh (nhớ để trả), ra trận / đổi chế độ thì trả
+        if is_trong and ct["chedo"] == "dungcho":
+            if "dungchocu" not in s:
+                s["dungchocu"] = (self._is_tudongtheosau, self._is_tudongdichuyendiemdanhxungquanh)
+                self.moitruong._inlog("[CHIẾN TRƯỜNG] Đứng chờ: tắt Theo sau / lộ trình điểm đánh trong trận")
+            self._is_tudongtheosau = False
+            self._is_tudongdichuyendiemdanhxungquanh = False
+        elif idbando:
+            self._tradungchochientruong(s)
+        if not is_trong and self._is_dugioihanvong("chientruong", s["sotran"]):
+            self._ketthucchientruong(f"✅ Xong Chiến trường: đủ {s['sotran']} trận")
+            return
+        if is_trong:
+            if ct["chedo"] == "dungcho":
+                s["trangthai"] = f"trận {s['sotran'] + 1}: đứng chờ giữ chỗ"
+            elif not s["trangthai"].startswith(f"trận {s['sotran'] + 1}"):
+                s["trangthai"] = f"trận {s['sotran'] + 1}: đánh"
+        elif idbando == BANDO_CHUQUOC:
+            s["trangthai"] = f"Chu Quốc: tới {TRUONGQUALAO} đăng ký trận {s['sotran'] + 1}"
+        else:
+            s["trangthai"] = f"về Chu Quốc ({laytenbando(idbando)})"
+
+    def _xulychientruong(self):
+        # Yêu cầu di chuyển của việc Chiến trường. Ngoài Chu Quốc / chiến trường: về Chu Quốc chỗ Trương Quả Lão (Hồi Thành Phù / phù
+        # / chạy bộ như Sư Gia). Trong trận: đứng chờ -> None (đứng yên), đánh boss -> _xulybosschientruong. False = để Theo sau / lộ
+        # trình điểm đánh của phe / action_tudongdichientruong lo như thường
+        s = self._chientruong
+        if not s:
+            return False
+        if self.moitruong.get_idbandohientai() == BANDO_CHIENTRUONG:
+            if s["cauhinh"]["chedo"] == "dungcho":
+                return None
+            return self._xulybosschientruong(s)
+        if not self.get_is_chientruongdichuyen():
+            return False
+        buoc = self._lapbuocditoibando(BANDO_CHUQUOC, is_hoithanhphu = True, toadodich = (X_TRUONGQUALAO, Y_TRUONGQUALAO))
+        if buoc["loai"] in ("toinoi", "khongduong"):
+            s["trangthai"] = f"không có đường tới {laytenbando(BANDO_CHUQUOC)}: {buoc['mota']}"
+            return None
+        return self._thuchienbuocditoibando(buoc, BANDO_CHUQUOC, (X_TRUONGQUALAO, Y_TRUONGQUALAO), "[CHIẾN TRƯỜNG] về Chu Quốc")
+
+    @staticmethod
+    def _tenbosschientruong(ten):
+        # Bỏ đuôi "( Cấp 100)" / "( 29 )" cuối tên để so tên boss
+        return re.sub(r"(\s*\([^()]*\))+\s*$", "", ten or "").strip()
+
+    def _is_bossthatchientruong(self, diachi):
+        # Đối tượng là boss chiến trường: không phải người chơi, bảo thú (triệu hồi / giang hồ / vật phẩm), không mang tên chủ trong ngoặc
+        # ("Cương Thi ( Kng )", "Quy (Gạ)": bảo thú của người chơi phe kia từng bị coi là boss => chế độ đánh boss trên đường tưởng còn boss
+        # khác, chặn Liêm Pha khỏi mục tiêu, cả đội đứng nhìn, 364 2026-12-01 12:32), không phải NPC rời trận / lính (KHONGPHAIBOSSCHIENTRUONGs)
+        moitruong = self.moitruong
+        if moitruong.get_is_nguoichoi(diachi) or moitruong.get_is_baothukynangtrieuhoi(diachi) or moitruong.get_is_baothugiangho(diachi) \
+                or moitruong.get_is_baothuvatpham(diachi):
+            return False
+        ten = moitruong.get_tendoituong(diachi) or ""
+        if not ten or any(b in ten for b in KHONGPHAIBOSSCHIENTRUONGs) or "Thần Thú" in ten:
+            return False
+        # Ngoặc cuối tên chỉ được là "( Cấp N)"; ngoặc khác là tên chủ (bảo thú / triệu hồi)
+        return not any("cấp" not in ngoac.lower() for ngoac in re.findall(r"\(([^()]*)\)", ten))
+
+    def _is_bomuctieuchientruong(self, diachi):
+        # Luật boss của việc Chiến trường cho chọn mục tiêu / debuff Mao Sơn (người dùng 2026-12-01):
+        #   "Chỉ đánh boss cuối": boss khác Liêm Pha / Bạch Khởi thì bỏ
+        #   chế độ đánh boss khác: Liêm Pha / Bạch Khởi bỏ khi còn boss khác chưa đánh (s["conbosskhac"], _xulybosschientruong)
+        # Người chơi phe địch vẫn đánh như thường
+        s = self._chientruong
+        if not s or self.moitruong.get_idbandohientai() != BANDO_CHIENTRUONG or not self._is_bossthatchientruong(diachi):
+            return False
+        chedo = s["cauhinh"]["chedo"]
+        is_cuoi = self._tenbosschientruong(self.moitruong.get_tendoituong(diachi)) in BOSSCUOICHIENTRUONGs
+        if chedo == "bosscuoi":
+            return not is_cuoi
+        if chedo in ("danhhet", "docduong"):
+            return is_cuoi and bool(s.get("conbosskhac") or (chedo == "danhhet" and s.get("conbossdanhsach")))
+        return False
+
+    def _quetbosschientruong(self, s):
+        # Boss phe địch đang thấy trong trận (quái / NPC đánh được, không phải người chơi / bảo thú, khác phe, chưa chết, trừ
+        # KHONGPHAIBOSSCHIENTRUONGs) -> [(tên, x, y)], quét 1s/lần. Boss mới / đổi chỗ > 3 ô thì ghi bosschientruong.json để trận sau
+        # (cả acc khác) biết đường đi đánh
+        now = time.time()
+        if now - s.get("lucquet", 0.) < 1.:
+            return s.get("bossthay", [])
+        s["lucquet"] = now
+        moitruong = self.moitruong
+        idphe = moitruong.get_idphechientruong()
+        thay = []
+        for d in moitruong.get_diachinhanvattontais():
+            if moitruong.get_is_nguoichoi(d):
+                continue
+            if moitruong.get_idloainhanvat(d) != LOAIMUCTIEU_QUAIVATHOACNPC or not moitruong.get_is_cothetancong(d):
+                if self._tenbosschientruong(moitruong.get_tendoituong(d)) == self._tenbosscuoiphekia():
+                    self._logchandoanboss(s, d, "bị lọc: loại / không đánh được")
+                continue
+            if not self._is_bossthatchientruong(d):
+                continue
+            ten = moitruong.get_tendoituong(d)
+            phe = moitruong.get_idphechientruong(d)
+            if phe == idphe or moitruong.get_is_nhanvatdachet(d):
+                if self._tenbosschientruong(ten) == self._tenbosscuoiphekia():
+                    self._logchandoanboss(s, d, "bị lọc: cùng phe / đã chết")
+                continue
+            x, y = moitruong.get_toado(d)
+            thay.append((ten, x, y, self._tenbosschientruong(ten) in BOSSCUOICHIENTRUONGs))
+            dabiet = s["bossbiet"].setdefault(str(phe), {})
+            cu = dabiet.get(ten)
+            if not cu or max(abs(cu[0] - x), abs(cu[1] - y)) > 3:
+                dabiet[ten] = [x, y]
+                tatca = taibosschientruong()
+                tatca.setdefault(str(phe), {})[ten] = [x, y]
+                luubosschientruong(tatca)
+                s["bossbiet"] = tatca
+                moitruong._inlog(f"[CHIẾN TRƯỜNG] Ghi boss phe {phe}: {ten} ({x}, {y})")
+        s["bossthay"] = thay
+        # Còn boss khác (không phải boss cuối) đang thấy: chưa đánh boss cuối (_is_bomuctieuchientruong). Chế độ Đánh hết boss còn tính cả
+        # boss đã biết chưa xong trận này (_xulybosschientruong ghi thêm "conbossdanhsach")
+        s["conbosskhac"] = any(not b[3] for b in thay) or bool(s.get("conbossdanhsach"))
+        return thay
+
+    def _lydobomuctieuboss(self, d):
+        # Các bộ lọc chọn mục tiêu đang loại boss d (để log chẩn đoán khi đứng cạnh boss mà không đánh)
+        moitruong = self.moitruong
+        lydos = []
+        if not moitruong.get_is_cothetancong(d):
+            lydos.append("game báo không đánh được")
+        if self._is_dangchomoixuathien(d):
+            lydos.append("đối tượng mới xuất hiện, đang chờ")
+        if self._is_bomuctieuchientruong(d):
+            lydos.append("luật boss cuối đánh sau cùng")
+        ten = moitruong.get_tendoituong(d)
+        if self._is_tenbiloc(ten, False):
+            lydos.append("danh sách tên tấn công / bỏ qua")
+        if self._is_chidanhnguoichoi or self._is_chidanhpkviecdi:
+            lydos.append("đang bật Chỉ đánh người chơi")
+        if moitruong.get_is_nhanvatanthan(d):
+            lydos.append("đang ẩn thân")
+        xq, yq = moitruong.get_toado(d)
+        if self._is_gannguoila(xq, yq):
+            lydos.append("gần người lạ (chiến lược tránh)")
+        if not self._kiemtra_tamdiemdanh(xq, yq):
+            lydos.append("ngoài tầm điểm đánh")
+        if self._kiemtra_divaovungcam(xq, yq):
+            lydos.append("trong vùng cấm")
+        return lydos
+
+    def _toiboss(self, s, ten, x, y):
+        # Tới gần boss đang thấy: <= 5 ô thì đứng cho tự đánh (None), xa hơn thì đi tới
+        x0, y0 = self.moitruong.get_toado()
+        s["trangthai"] = f"trận {s['sotran'] + 1}: đánh {ten} ({x}, {y})"
+        if max(abs(x - x0), abs(y - y0)) <= 5:
+            # Đứng cạnh mà không có mục tiêu: ghi bộ lọc nào đang loại boss (5s / lần)
+            moitruong = self.moitruong
+            if not moitruong.get_diachicosothongtinnhanvatmuctieudangchon() and time.time() - s.get("luclogbomuctieu", 0.) > 5.:
+                s["luclogbomuctieu"] = time.time()
+                d = moitruong.action_timkiemnhanvat(tennhanvat = ten)
+                if d:
+                    moitruong._inlog(f"[CHIẾN TRƯỜNG] Đứng cạnh {ten} mà không chọn làm mục tiêu: {self._lydobomuctieuboss(d) or 'không bộ lọc nào loại (xem tầm / chia mục tiêu)'}")
+            return None
+        return {"yeucau": YEUCAUDICHUYENDICHUYENTUDO, "toadodich": (x, y, BANDO_CHIENTRUONG), "khoangcachtoida": 3.}
+
+    def _tenbosscuoiphekia(self):
+        # Tên boss cuối phe địch (BOSSCUOITHEOPHE), None nếu chưa biết phe mình
+        idphe = self.moitruong.get_idphechientruong()
+        return BOSSCUOITHEOPHE.get(PHEBACHKHOI if idphe == PHELIEMPHA else PHELIEMPHA if idphe == PHEBACHKHOI else None)
+
+    def _logchandoanboss(self, s, d, nhan):
+        # Log chẩn đoán 1 đối tượng boss (mỗi ID 5s / lần): biết vì sao bộ lọc boss / chọn mục tiêu bỏ nó (phi thân, đổi ID, đổi cờ)
+        moitruong = self.moitruong
+        now = time.time()
+        iddt = moitruong.get_iddoituong(d)
+        logs = s.setdefault("luclogboss", {})
+        if now - logs.get(iddt, 0.) < 5.:
+            return
+        logs[iddt] = now
+        try:
+            moitruong._inlog(f"[CHIẾN TRƯỜNG] Chẩn đoán boss ({nhan}): {moitruong.get_tendoituong(d)!r} id {iddt} toạ độ {moitruong.get_toado(d)} "
+                             f"loại {moitruong.get_idloainhanvat(d)} đánh được {moitruong.get_is_cothetancong(d)} phe {moitruong.get_idphechientruong(d)} "
+                             f"(mình {moitruong.get_idphechientruong()}) chết {moitruong.get_is_nhanvatdachet(d)}")
+        except Exception as err:
+            moitruong._inlog(f"[CHIẾN TRƯỜNG] Chẩn đoán boss ({nhan}): lỗi đọc {err}")
+
+    def _toibosscuoi(self, s, x0, y0):
+        # Đi tới boss cuối: thấy Liêm Pha / Bạch Khởi phe địch (đúng tên) thì tới chỗ nó thật; không thấy thì tới điểm của phe (căn cứ
+        # phe địch); tới nơi (<= 5 ô) thì đứng cho tự đánh (None). Không biết điểm thì False
+        cuoithay = [b for b in s.get("bossthay", []) if b[3]]
+        if cuoithay:
+            ten, x, y, _ = min(cuoithay, key = lambda b: max(abs(b[1] - x0), abs(b[2] - y0)))
+            return self._toiboss(s, ten, x, y)
+        idphe = self.moitruong.get_idphechientruong()
+        # Bám boss cuối THEO TÊN (người dùng 2026-12-01: Liêm Pha dùng phi thân tạm mất hình, hiện lại có thể bằng đối tượng ID mới; 12:28
+        # đối tượng "Liêm Pha" vẫn trong bảng đối tượng mà bộ lọc boss loại ra nên bot đứng im ở căn cứ). Đối tượng đúng tên boss cuối phe
+        # kia còn trong bảng (kể cả đang chưa đánh được) thì tới sát chỗ nó đứng chờ, đánh được là chọn mục tiêu đánh ngay
+        tencuoi = BOSSCUOITHEOPHE.get(PHEBACHKHOI if idphe == PHELIEMPHA else PHELIEMPHA if idphe == PHEBACHKHOI else None)
+        if tencuoi:
+            moitruong = self.moitruong
+            cacdoituong = [d for d in moitruong.get_diachinhanvattontais()
+                           if not moitruong.get_is_nguoichoi(d) and self._tenbosschientruong(moitruong.get_tendoituong(d)) == tencuoi]
+            if cacdoituong:
+                d = min(cacdoituong, key = lambda d: max(abs(moitruong.get_toado(d)[0] - x0), abs(moitruong.get_toado(d)[1] - y0)))
+                xb, yb = moitruong.get_toado(d)
+                self._logchandoanboss(s, d, "bám theo tên")
+                s["trangthai"] = f"trận {s['sotran'] + 1}: bám {tencuoi} ({xb}, {yb})" + ("" if moitruong.get_is_cothetancong(d) else " (chưa đánh được, chờ)")
+                if max(abs(xb - x0), abs(yb - y0)) <= 3:
+                    return None
+                return {"yeucau": YEUCAUDICHUYENDICHUYENTUDO, "toadodich": (xb, yb, BANDO_CHIENTRUONG), "khoangcachtoida": 2.}
+        cuoi = (DIEMDANHXUNGQUANH_MAP.get(f"{BANDO_CHIENTRUONG}_{idphe}") or [None])[0]
+        if not cuoi:
+            s["trangthai"] = f"trận {s['sotran'] + 1}: không biết boss cuối của phe {idphe}"
+            return False
+        if max(abs(cuoi[0] - x0), abs(cuoi[1] - y0)) <= 5:
+            s["trangthai"] = f"trận {s['sotran'] + 1}: tới chỗ boss cuối ({cuoi[0]}, {cuoi[1]}), chưa thấy {' / '.join(BOSSCUOICHIENTRUONGs)}"
+            now = time.time()
+            if now - s.get("luclogcuoi", 0.) > 30.:
+                # Tới chỗ mà không thấy đúng tên: ghi tên NPC / quái quanh đó để sửa BOSSCUOICHIENTRUONGs nếu game đặt tên khác
+                s["luclogcuoi"] = now
+                moitruong = self.moitruong
+                tens = sorted({moitruong.get_tendoituong(d) for d in moitruong.get_diachinhanvattontais()
+                               if not moitruong.get_is_nguoichoi(d)} - {"", None})
+                moitruong._inlog(f"[CHIẾN TRƯỜNG] Ở chỗ boss cuối ({cuoi[0]}, {cuoi[1]}) không thấy {BOSSCUOICHIENTRUONGs}. NPC / quái quanh đây: {tens}")
+            return None
+        s["trangthai"] = f"trận {s['sotran'] + 1}: đi tới boss cuối ({cuoi[0]}, {cuoi[1]})"
+        return {"yeucau": YEUCAUDICHUYENDICHUYENTUDO, "toadodich": (cuoi[0], cuoi[1], BANDO_CHIENTRUONG), "khoangcachtoida": 3.}
+
+    def _chotaphopchientruong(self, s):
+        # Trưởng đội vừa vào trận: đứng chờ mọi thành viên đội vào trận và tới trong KHOANGCACHTAPHOPCHIENTRUONG ô (shared_data: bản đồ,
+        # toạ độ) rồi mới đi đánh; mỗi trận chờ 1 lần, tối đa THOIGIANTAPHOPCHIENTRUONG giây. -> True khi đang chờ (đứng yên)
+        if not self._doiphoban or s.get("dataphop", True):
+            return False
+        doi = laydoiphoban(self._doiphoban["ma"]) or {}
+        botkhacs = self._laybotkhacs()
+        moitruong = self.moitruong
+        x0, y0 = moitruong.get_toado()
+        # Vào trận là mất nhóm: phải lập lại nhóm bên trong (trưởng đội mời, _buoclamviec) rồi mới đi (người dùng 2026-12-01: bản đầu chỉ
+        # xét đã vào + đứng gần, thành viên hiện ngay ở chỗ hồi sinh cạnh trưởng đội nên 8s đã "đủ đội" khi nhóm chưa lập lại)
+        trongnhoms = set(moitruong.get_danhsachidnguoichoithanhviennhoms() or ()) if moitruong.get_is_dangnamtrongnhom() else set()
+        thieus = []
+        for i in (doi.get("thanhviens") or [])[1:]:
+            info = botkhacs.get(i) or {}
+            if info.get("tenbando") != BANDO_CHIENTRUONG:
+                thieus.append(f"{self._tenidnguoichoi(i)} (chưa vào)")
+            elif i not in trongnhoms:
+                thieus.append(f"{self._tenidnguoichoi(i)} (chưa vào nhóm)")
+            elif max(abs(info.get("x", 0) - x0), abs(info.get("y", 0) - y0)) > KHOANGCACHTAPHOPCHIENTRUONG:
+                thieus.append(f"{self._tenidnguoichoi(i)} (còn xa)")
+        dacho = time.time() - s.get("lucvaotran", time.time())
+        if not thieus or dacho > THOIGIANTAPHOPCHIENTRUONG:
+            s["dataphop"] = True
+            self.moitruong._inlog("[CHIẾN TRƯỜNG] " + (f"Đủ đội sau {dacho:.0f}s, bắt đầu đi đánh" if not thieus
+                                                      else f"Chờ tập hợp quá {int(THOIGIANTAPHOPCHIENTRUONG)}s, đi đánh luôn (thiếu {', '.join(thieus)})"))
+            return False
+        s["trangthai"] = f"trận {s['sotran'] + 1}: chờ tập hợp đủ đội ({', '.join(thieus)})"
+        return True
+
+    def _xulybosschientruong(self, s):
+        # Trong trận theo chế độ (tienich_xq.CHEDOCHIENTRUONGs). Thành viên đội đang Theo sau thì để Theo sau trưởng đội (False).
+        # Boss cuối = điểm của phe (DIEMDANHXUNGQUANH_MAP, căn cứ phe địch, vd Liêm Pha (182, 142)): tự đi tới (_toibosscuoi), KHÔNG dựa
+        # vào ô lộ trình điểm đánh (bản trước trả False cho lộ trình lo, trưởng đội không bật ô đó thì cả đội đứng im ở chỗ hồi sinh,
+        # 364 2026-12-01 11:32)
+        #   bosscuoi: đi thẳng tới boss cuối
+        #   docduong: boss địch đang thấy (gần nhất) thì đánh, không thì đi tiếp tới boss cuối
+        #   danhhet : như docduong, thêm: boss đã biết (bosschientruong.json, trừ boss cuối) chưa xong trận này thì tới chỗ nó (xa căn cứ
+        #             địch trước = gần phía mình trước), tới nơi CHOBOSSCHIENTRUONG giây không thấy thì coi như đã chết, sang con kế
+        kq = None if self._chotaphopchientruong(s) else self._xulybosschientruong_(s)
+        trangthai = f"{s['trangthai']} | boss thấy: {[b[0] for b in s.get('bossthay', [])]} | còn boss khác: {bool(s.get('conbosskhac'))}"
+        if trangthai != s.get("trangthailog"):
+            s["trangthailog"] = trangthai
+            self.moitruong._inlog(f"[CHIẾN TRƯỜNG] {trangthai}")
+        return kq
+
+    def _xulybosschientruong_(self, s):
+        moitruong = self.moitruong
+        chedo = s["cauhinh"]["chedo"]
+        thay = self._quetbosschientruong(s)
+        if self._doiphobantv and self._is_tudongtheosau:
+            return False
+        x0, y0 = moitruong.get_toado()
+        if chedo == "bosscuoi":
+            return self._toibosscuoi(s, x0, y0)
+        khacs = [b for b in thay if not b[3]]
+        if khacs:
+            ten, x, y, _ = min(khacs, key = lambda b: max(abs(b[1] - x0), abs(b[2] - y0)))
+            s["bossden"] = None
+            return self._toiboss(s, ten, x, y)
+        if chedo != "danhhet":
+            return self._toibosscuoi(s, x0, y0)
+        idphe = moitruong.get_idphechientruong()
+        cuoi = (DIEMDANHXUNGQUANH_MAP.get(f"{BANDO_CHIENTRUONG}_{idphe}") or [(None, None, None)])[0]
+        # Boss phe địch: đã thấy thật (bosschientruong.json) + điểm gác ước lượng (BOSSGACCHIENTRUONG_UOCLUONG) chưa có boss thật nào
+        # gần đó (<= 10 ô)
+        dabiet = [(ten, xb, yb) for phe, bosss in s["bossbiet"].items() if phe != str(idphe) for ten, (xb, yb) in bosss.items()]
+        for phe, diems in BOSSGACCHIENTRUONG_UOCLUONG.items():
+            if phe == idphe:
+                continue
+            for xb, yb in diems:
+                if not any(max(abs(xb - x), abs(yb - y)) <= 10 for _, x, y in dabiet):
+                    dabiet.append((f"gác ước lượng ({xb}, {yb})", xb, yb))
+        cons = []
+        for ten, xb, yb in dabiet:
+            if ten in s["bossxong"] or self._tenbosschientruong(ten) in BOSSCUOICHIENTRUONGs \
+                    or (cuoi[0] is not None and max(abs(xb - cuoi[0]), abs(yb - cuoi[1])) <= 8):
+                continue
+            xa = max(abs(xb - cuoi[0]), abs(yb - cuoi[1])) if cuoi[0] is not None else 0
+            cons.append((-xa, ten, xb, yb))
+        # Còn boss trong danh sách chưa xong: boss cuối chưa được đánh (kể cả khi đi ngang qua thấy nó)
+        s["conbossdanhsach"] = bool(cons)
+        if not cons:
+            return self._toibosscuoi(s, x0, y0)
+        # Theo chặng: các con xa căn cứ địch nhất (trong khoảng 25 ô) là chặng hiện tại, trong chặng chọn con gần mình nhất (không chạy
+        # zíc zắc mép Đông Nam -> mép Tây Bắc -> giữa)
+        xamax = -min(c[0] for c in cons)
+        _, ten, xb, yb = min((c for c in cons if -c[0] >= xamax - 25), key = lambda c: max(abs(c[2] - x0), abs(c[3] - y0)))
+        if max(abs(xb - x0), abs(yb - y0)) > 4:
+            s["bossden"] = None
+            s["trangthai"] = f"trận {s['sotran'] + 1}: tới {ten} ({xb}, {yb})"
+            return {"yeucau": YEUCAUDICHUYENDICHUYENTUDO, "toadodich": (xb, yb, BANDO_CHIENTRUONG), "khoangcachtoida": 2.}
+        now = time.time()
+        if not s["bossden"] or s["bossden"][0] != ten:
+            s["bossden"] = (ten, now)
+        if now - s["bossden"][1] < CHOBOSSCHIENTRUONG:
+            s["trangthai"] = f"trận {s['sotran'] + 1}: ở chỗ {ten}, chưa thấy"
+            return None
+        s["bossxong"].add(ten)
+        moitruong._inlog(f"[CHIẾN TRƯỜNG] Tới ({xb}, {yb}) {int(CHOBOSSCHIENTRUONG)}s không thấy {ten} (đã chết?): sang boss kế")
+        return None
+
     def action_tudongdichientruong(self):
+        self._buocchientruongdoi()
         if not self._is_tudongdichientruong:
-            self._hangdoilenhchientruong = []
+            self._menuchientruong = None
             return
 
-        if self._hangdoilenhchientruong:
-            if time.time() >= self._thoidiemguilenhchientruongtieptheo:
-                self.moitruong.action_thucthicaulenh(self._hangdoilenhchientruong.pop(0))
-                self._thoidiemguilenhchientruongtieptheo = time.time() + 0.25
-            return
-
-        if time.time() - self._thoidiemdichientruonggannhat < 0.5:
+        now = time.time()
+        if now < self._thoidiemdichientruonggannhat + 0.5:
             return
 
         # Đang tự đi phó bản (tactu_langlyson_xq): không kéo về Trương Quả Lão (Chu Quốc (245, 158)), không thì giành đường với phó bản
@@ -1341,53 +1960,210 @@ class TacTuHoatDong:
             return
 
         idbandohientai = self.moitruong.get_idbandohientai()
-        is_dangnamtrongnhom = self.moitruong.get_is_dangnamtrongnhom()
-        is_truongnhom = self.moitruong.get_is_truongnhom()
 
         if idbandohientai == BANDO_CHIENTRUONG:
-            if time.time() - self._thoidiemclickchientruonggannhat >= 5.0:
-                hwnd = self.moitruong.idcuaso
-                x, y = 405, 315
-                lparam = (y << 16) | (x & 0xFFFF)
-
-                win32gui.PostMessage(hwnd, win32con.WM_RBUTTONDOWN, win32con.MK_RBUTTON, lparam)
-                time.sleep(0.05)
-                win32gui.PostMessage(hwnd, win32con.WM_RBUTTONUP, 0, lparam)
-
-                self._thoidiemclickchientruonggannhat = time.time()
+            # Trong trận: không làm gì ở đây. Trận kết thúc thì game tự đưa ra (~40s); bot KHÔNG gửi lệnh rời trận / đóng bảng Kết quả
+            # (người dùng 2026-12-01: đóng bảng = "desc changping leave", bảng trận trước còn cờ hiện làm vừa vào trận mới đã gửi rời)
+            self._menuchientruong = None
+            self._lucvaochientruong = 0.
+            self._dadangkychientruong = False
             return
 
-        if idbandohientai == BANDO_CHUQUOC and time.time() - self.moitruong.get_thoidiemthaydoibandogannhat() > 0.5:
+        # Hộp game tự bật lúc trận mở (ở bất cứ đâu ngoài trận): xử lý trước khi look NPC (look xoá menu đang giữ => mất hộp)
+        if self._xulyhopvaochientruong(now):
+            return
+
+        if idbandohientai == BANDO_CHUQUOC and now - self.moitruong.get_thoidiemthaydoibandogannhat() > 0.5:
             diachinpc = self.moitruong.action_timkiemnhanvat(TRUONGQUALAO)
 
             if not diachinpc:
+                self._menuchientruong = None
                 self.moitruong.action_dichuyengiukhoangcachtoidadiem(X_TRUONGQUALAO, Y_TRUONGQUALAO, khoangcachtoida = 3.0)
-                self._thoidiemdichientruonggannhat = time.time()
+                self._thoidiemdichientruonggannhat = now
                 return
 
-            khoangcach = self.moitruong.get_khoangcach(diachinpc)
-            if khoangcach > 9.0:
+            if self.moitruong.get_khoangcach(diachinpc) > 9.0:
+                self._menuchientruong = None
                 self.moitruong.action_dichuyengiukhoangcachtoida(diachinpc, khoangcachtoida = 3.)
-                self._thoidiemdichientruonggannhat = time.time()
+                self._thoidiemdichientruonggannhat = now
                 return
 
             idnpc = self.moitruong.get_iddoituong(diachinpc)
-            if not idnpc:
+            if idnpc:
+                self._xulymenuchientruong(idnpc, now)
+
+    def _xulyhopvaochientruong(self, now):
+        # Hộp máy chủ tự bật khi trận đã mở (người dùng 2026-12-01, ảnh Kng 359): "Hiện giờ đã có thể tiến vào Trận Chiến Trường Bình số 20,
+        # ngươi thuộc phe Triệu Quốc, ngươi có muốn lập tức tiến vào? (Vượt quá 60 giây xem như bỏ cuộc)" + "1.Tiến vào Chiến Trường"
+        # (desc changping yes) / "2.Sử dụng 5 Kim Nguyên Bảo..." / "3.Bỏ cuộc". Bản trước chỉ đọc menu sau look của mình, look lại xoá
+        # mất hộp => quá 60s là bỏ cuộc. Chọn theo nhãn "Tiến vào", không bao giờ "Bỏ cuộc". Trưởng đội vào sau 2-10s; thành viên đội chờ
+        # trưởng đội vào trước (tối đa CHOTOIDAHOPVAOCHIENTRUONG giây kể từ lúc thấy hộp). -> True khi đang lo hộp này
+        moitruong = self.moitruong
+        noidung = unicodedata.normalize("NFC", moitruong.get_noidungcuasotuychon() or "").lower()
+        if "có thể tiến vào" not in noidung or not moitruong.get_is_danghiencuasotuychon():
+            self._lucthayhopvaochientruong = 0.
+            return False
+        capdu = [(l.strip(), unicodedata.normalize("NFC", n).strip()) for l, n in
+                 zip(moitruong.get_lenhcuasotuychons(), moitruong.get_nhanluachoncuasotuychons()) if l.strip() and l.strip().upper() != "CLOSE"]
+        vao = next(((l, n) for l, n in capdu if "tiến vào" in n.lower()
+                    and not any(c in n.lower() for c in ("hủy", "huỷ", "thoát", "rời", "bỏ cuộc"))), None)
+        if not vao:
+            return False
+        if not self._lucthayhopvaochientruong:
+            self._lucthayhopvaochientruong = now
+            moitruong._inlog(f"[CHIẾN TRƯỜNG] Hộp trận đã mở: {' '.join(noidung.split())[:160]!r} {[f'{n} -> {l}' for l, n in capdu]}")
+        dacho = now - self._lucthayhopvaochientruong
+        lydo = self._lydochuavaochientruong()
+        if lydo:
+            # Chưa đủ đội / trưởng đội chưa vào: không vào, kể cả hộp sắp hết 60s (người dùng: đủ đội mới vào)
+            lydo = f"hộp trận đã mở, chưa vào: {lydo}"
+            if lydo != self._lydochochientruong:
+                self._lydochochientruong = lydo
+                moitruong._inlog(f"[CHIẾN TRƯỜNG] {lydo}")
+            self._lucvaochientruong = 0.
+            return True
+        if not self._lucvaochientruong:
+            # Không để quá hạn 60s của hộp
+            self._lucvaochientruong = now + min(self._giaychovaochientruong(), max(0., CHOTOIDAHOPVAOCHIENTRUONG + 10. - dacho))
+            moitruong._inlog(f"[CHIẾN TRƯỜNG] Hộp trận đã mở: {self._lucvaochientruong - now:.0f}s nữa Tiến vào")
+        if now < self._lucvaochientruong:
+            return True
+        moitruong._inlog(f"[CHIẾN TRƯỜNG] vào trận (hộp game): chọn {vao[1]!r} -> {vao[0]}")
+        moitruong.xoa_noidungcuasotuychon()
+        moitruong.action_thucthicaulenh(vao[0])
+        self._lucthayhopvaochientruong = 0.
+        self._thoidiemdichientruonggannhat = now + 4.5
+        return True
+
+    def _xulymenuchientruong(self, idnpc, now):
+        # Đăng ký / vào chiến trường theo menu Trương Quả Lão, chọn theo NHÃN (đọc bộ nhớ 364/342... 2026-12-01, người dùng xác nhận):
+        #   chưa đăng ký, "look"   -> "1.Tham gia đơn lẻ" (welcome.1) / "2.Tham gia theo nhóm" (welcome.2) / "3.Thuyết minh Chiến Tích" /
+        #                             "4.Hoán đổi giải thưởng chiến trường" / "5.Thoát"
+        #   chọn tham gia          -> "Hehe, lão tiên ta đã sắp xếp cho ngươi đến Chiến Trường số N ... đã có M người tham gia đăng kí" + "1.Thoát"
+        #   đã đăng ký, "look"     -> "1.Tiến vào Trường Bình" (welcome.1003) / "2.Sử dụng 5 Kim Bảo (Chiến Tích x2)" (welcome.1017) /
+        #                             "3.Nhận thưởng Chiến Trường" (welcome.1004) / "4.Thoát"
+        # Trưởng nhóm: look -> Tham gia theo nhóm, look -> Tiến vào. Thành viên trong nhóm: look -> Tiến vào (chưa có thì chờ trưởng nhóm
+        # đăng ký, KHÔNG tự đăng ký đơn lẻ). Không nhóm: look -> Tham gia đơn lẻ, look -> Tiến vào. Bản cũ gửi mù welcome.2 / welcome.1 rồi
+        # welcome.3 (= Thuyết minh Chiến Tích) và không bao giờ chọn Tiến vào
+        moitruong = self.moitruong
+        m = self._menuchientruong
+        if not m or m.get("idnpc") != idnpc:
+            # Người dùng 2026-12-01: bot look 0.5-1s / lần lúc đứng chờ, mỗi lần xoá / ẩn menu đang hiện => người dùng không bấm tay được
+            # menu nào. Chỉ look khi thật sự làm tiếp được; menu đang HIỆN THẬT (bot look thì menu ẩn ngầm, không hiện) là người dùng mở
+            # tay => không đụng, 10s sau xét lại
+            # Luôn chặn menu (người dùng 2026-12-01: bỏ tuỳ chọn): bot tự look / đóng menu khi cần. Tạm ngưng (Ctrl+W) thì cả hàm này không
+            # chạy và hook nhả menu ngầm (thietlap_tatbot -> moitruong.is_nhamenu)
+            lydo = ""
+            if self._dadangkychientruong:
+                lydo = self._lydochuavaochientruong()
+            elif self._doiphobantv and not moitruong.get_is_dangnamtrongnhom():
+                lydo = "chờ trưởng đội mời vào nhóm rồi đăng ký theo nhóm"
+            elif self._doiphoban:
+                lydo = self._lydochuavaochientruong()
+            if lydo:
+                if lydo != self._lydochochientruong:
+                    self._lydochochientruong = lydo
+                    moitruong._inlog(f"[CHIẾN TRƯỜNG] Không look Trương Quả Lão: {lydo}")
+                # Đã đăng ký chờ trưởng đội vào: không look nên xét lại nhanh (chỉ đọc shared_data); còn lại 5s
+                self._thoidiemdichientruonggannhat = now + (0.5 if self._dadangkychientruong else 4.5)
                 return
+            moitruong.action_ngatdichuyen()
+            moitruong.xoa_noidungcuasotuychon()
+            moitruong.action_thucthicaulenh(f"look {idnpc:x}#")
+            self._menuchientruong = {"idnpc": idnpc, "luc": now}
+            return
+        noidung = unicodedata.normalize("NFC", moitruong.get_noidungcuasotuychon())
+        if not noidung:
+            if now - m["luc"] > 3.:
+                # Menu không về: look lại
+                self._menuchientruong = None
+            return
+        capdu = [(l.strip(), unicodedata.normalize("NFC", n).strip()) for l, n in
+                 zip(moitruong.get_lenhcuasotuychons(), moitruong.get_nhanluachoncuasotuychons()) if l.strip() and l.strip().upper() != "CLOSE"]
+        khoalog = (noidung, tuple(capdu))
+        if khoalog != self._logmenuchientruong:
+            self._logmenuchientruong = khoalog
+            moitruong._inlog(f"[CHIẾN TRƯỜNG] Menu {TRUONGQUALAO}: {' '.join(noidung.split())[:200]!r} {[f'{n} -> {l}' for l, n in capdu]}")
 
-            self._thoidiemdichientruonggannhat = time.time()
+        # Lựa chọn hủy / thoát / rời (vd "Hủy đăng ký" khi trận chưa đủ người, người dùng 2026-12-01) không bao giờ chọn, dù nằm ở vị trí
+        # nào trong menu: chỉ chọn theo chữ trên nhãn, bỏ các nhãn có chữ hủy trước
+        def is_huy(n):
+            n = n.lower()
+            return any(c in n for c in ("hủy", "huỷ", "thoát", "rời", "bỏ cuộc"))
 
-            hex_id = hex(idnpc).replace("0x", "")
-            if is_truongnhom:
-                buocs = ("welcome.2", "welcome.3")
-            elif is_dangnamtrongnhom:
-                buocs = ("welcome.3",)
+        def tim(*chus):
+            return next(((l, n) for l, n in capdu if not is_huy(n) and any(c in n.lower() for c in chus)), None)
+
+        is_trongnhom = moitruong.get_is_dangnamtrongnhom()
+        is_truongnhom = is_trongnhom and moitruong.get_is_truongnhom()
+        chon = tim("tiến vào")
+        lydo = "vào trận"
+        if chon:
+            self._dadangkychientruong = True
+        elif tim("tham gia đơn lẻ", "tham gia theo nhóm"):
+            self._dadangkychientruong = False
+        lydochua = self._lydochuavaochientruong() if chon else ""
+        if lydochua:
+            # Đi theo đội: trưởng đội chỉ vào khi đủ đội trong nhóm, thành viên chỉ vào sau trưởng đội (không để ai vào lẻ)
+            chon = None
+            self._lucvaochientruong = 0.
+            lydo = f"đã đăng ký, chưa vào: {lydochua}"
+            if lydo != self._lydochochientruong:
+                self._lydochochientruong = lydo
+                moitruong._inlog(f"[CHIẾN TRƯỜNG] {lydo}")
+            moitruong.xoa_noidungcuasotuychon()
+            self._menuchientruong = None
+            self._thoidiemdichientruonggannhat = now + 0.5
+            return
+        if chon:
+            # Các acc không vào cùng lúc (người dùng 2026-12-01: "cho vào từ từ, không lộ"): lần đầu thấy Tiến vào thì hẹn giờ ngẫu nhiên,
+            # chưa tới giờ thì đóng menu, look lại sau. Trưởng đội chờ ngắn để vào trước (THOIGIANCHOVAOCHIENTRUONGTRUONGDOI)
+            if not self._lucvaochientruong:
+                self._lucvaochientruong = now + self._giaychovaochientruong()
+                moitruong._inlog(f"[CHIẾN TRƯỜNG] Đã đăng ký, {self._lucvaochientruong - now:.0f}s nữa mới Tiến vào"
+                                 + (" (trưởng đội vào trước)" if self._doiphoban else ""))
+            if now < self._lucvaochientruong:
+                moitruong.xoa_noidungcuasotuychon()
+                self._menuchientruong = None
+                self._thoidiemdichientruonggannhat = min(now + 4.5, self._lucvaochientruong - 0.5)
+                return
+        if not chon and tim("tham gia đơn lẻ", "tham gia theo nhóm"):
+            # Đi theo đội phó bản: KHÔNG BAO GIỜ đơn lẻ (người dùng 2026-12-01: 342/347/359 lạc nhóm rồi vào đơn lẻ). Trưởng đội chỉ "Tham gia
+            # theo nhóm" khi mình làm trưởng nhóm và mọi thành viên đội đang trong nhóm (11:56 thành viên vừa đồng ý đã rời nhóm, trưởng đội
+            # vẫn đăng ký rồi vào trận một mình, thành viên kẹt ngoài). Thành viên chưa vào nhóm thì chờ, đội tự mời lại
+            thieus = []
+            if self._doiphoban:
+                trongnhoms = set(moitruong.get_danhsachidnguoichoithanhviennhoms() or ()) if is_trongnhom else set()
+                doi = laydoiphoban(self._doiphoban["ma"]) or {}
+                thieus = [i for i in (doi.get("thanhviens") or [])[1:] if i not in trongnhoms]
+            if self._doiphoban and (not is_truongnhom or thieus):
+                lydo = (f"chờ đủ nhóm mới đăng ký (thiếu {', '.join(self._tenidnguoichoi(i) for i in thieus)})" if thieus
+                        else "chờ làm trưởng nhóm mới đăng ký")
+            elif self._doiphobantv and not is_truongnhom:
+                lydo = "chờ trưởng đội đăng ký theo nhóm" + ("" if is_trongnhom else " (mình chưa trong nhóm, chờ được mời)")
+            elif is_truongnhom:
+                chon, lydo = tim("theo nhóm"), "đăng ký theo nhóm"
+            elif not is_trongnhom and not self._doiphobantv:
+                chon, lydo = tim("đơn lẻ"), "đăng ký đơn lẻ"
             else:
-                buocs = ("welcome.1", "welcome.3")
-            # Gửi bước đầu ngay, các bước sau gửi dần ở các lượt kế tiếp (đầu hàm)
-            self._hangdoilenhchientruong = ["tallk {}# {}".format(hex_id, buoc) for buoc in buocs[1:]]
-            self.moitruong.action_thucthicaulenh("tallk {}# {}".format(hex_id, buocs[0]))
-            self._thoidiemguilenhchientruongtieptheo = time.time() + 0.25
+                lydo = "chờ trưởng nhóm đăng ký theo nhóm"
+            if not chon and lydo != self._lydochochientruong:
+                self._lydochochientruong = lydo
+                moitruong._inlog(f"[CHIẾN TRƯỜNG] Chưa đăng ký: {lydo}")
+        moitruong.xoa_noidungcuasotuychon()
+        self._menuchientruong = None
+        if chon:
+            moitruong._inlog(f"[CHIẾN TRƯỜNG] {lydo}: chọn {chon[1]!r} -> {chon[0]}")
+            moitruong.action_thucthicaulenh(chon[0])
+            # Đăng ký xong look lại sớm để Tiến vào; vào trận mà chưa được đưa vào (chưa mở trận?) thì 5s look lại
+            self._thoidiemdichientruonggannhat = now + (0.5 if lydo.startswith("đăng ký") else 4.5)
+        elif any(is_huy(n) and "đăng ký" in n.lower() for _, n in capdu):
+            # Có nút Hủy đăng ký mà không có Tiến vào: đã đăng ký, trận chưa đủ người. Không bấm gì, 10s sau hỏi lại
+            moitruong._inlog("[CHIẾN TRƯỜNG] Đã đăng ký, trận chưa đủ người (menu có Hủy đăng ký): chờ")
+            self._thoidiemdichientruonggannhat = now + 9.5
+        else:
+            # Menu "đã sắp xếp" (chỉ Thoát) / thành viên chờ trưởng nhóm / menu lạ: look lại sau
+            self._thoidiemdichientruonggannhat = now + (0.5 if "đã sắp xếp" in noidung.lower() else 7.5)
 
     def action_tudongdaotangbaodo(self):
         self._yeucaudaotangbaodo = None
@@ -1424,6 +2200,8 @@ class TacTuHoatDong:
             tenvatpham = self.moitruong.get_tenvatphamhanhtrang(i)
             if not tenvatpham or tenvatpham != TANGBAODO:
                 continue
+            if self._tangbaodoboquas and self.moitruong.get_iddoituongvatphamhanhtrang(i) in self._tangbaodoboquas:
+                continue
 
             mota = self.moitruong.get_motavatphamhanhtrang(i)
             if not mota: continue
@@ -1443,13 +2221,38 @@ class TacTuHoatDong:
                 idbandodich = layidbandotheoten(tenbandotrongmota)
 
                 if idbandodich == idbandohientai:
+                    iddoituong = self.moitruong.get_iddoituongvatphamhanhtrang(i)
                     khoangcach = math.sqrt((x_hientai - x_dich) ** 2 + (y_hientai - y_dich) ** 2)
-                    if khoangcach < 1.:
-                        print(f"[DAOTAOBAODO] Đang đào tại {tenbandotrongmota} ({x_dich}, {y_dich})")
-                        iddoituong = self.moitruong.get_iddoituongvatphamhanhtrang(i)
+                    # Đích không tới được (log 1451 29/11 01:02-01:05: Tần (265, 180) nằm trong mái đình, tìm đường "Hoàn tất" ở (265, 183)
+                    # mãi, kẹt 2,5 phút vì đòi cách đích < 1 ô): gần đích (≤ KHOANGCACHDAOGANTANGBAODO ô) mà đích là vật cản hoặc đứng yên
+                    # GIAYDUNGYENDAOTANGBAODO giây thì đào luôn tại chỗ. Đào SOLANDAOGANTANGBAODO lần tấm vẫn còn => bỏ qua tấm này
+                    vitri = (iddoituong, round(x_hientai), round(y_hientai))
+                    if not self._vitridungdaotangbaodo or self._vitridungdaotangbaodo[:3] != vitri:
+                        self._vitridungdaotangbaodo = vitri + (time.time(),)
+                    is_daoganduoc = False
+                    # Đích vật cản thì đào ngay khi ≤ KHOANGCACHDAOGANTANGBAODO ô; đứng yên thì nới tới KHOANGCACHDUNGYENDAOTANGBAODO ô
+                    # (log 354 29/11 03:03-03:07: Tần (236, 209) sau tường nhà, tìm đường dừng ở (236, 203) cách 6 ô, kẹt 4 phút)
+                    if 1. <= khoangcach and iddoituong:
+                        is_daoganduoc = ((khoangcach <= KHOANGCACHDAOGANTANGBAODO and self.moitruong.get_is_vatcan(x_dich, y_dich))
+                                         or (khoangcach <= KHOANGCACHDUNGYENDAOTANGBAODO
+                                             and time.time() - self._vitridungdaotangbaodo[3] >= GIAYDUNGYENDAOTANGBAODO))
+                    if is_daoganduoc and self._solandaogantangbaodo.get(iddoituong, 0) >= SOLANDAOGANTANGBAODO:
+                        self._tangbaodoboquas.add(iddoituong)
+                        self.moitruong._inlog(f"[ĐÀO TÀNG BẢO ĐỒ] Bỏ qua tấm {hex(iddoituong)} {tenbandotrongmota} ({x_dich}, {y_dich}): không tới được,"
+                                              f" đào {SOLANDAOGANTANGBAODO} lần cách {khoangcach:.1f} ô vẫn còn")
+                        canhbao(self.moitruong, f"Bỏ qua tàng bảo đồ {tenbandotrongmota} ({x_dich}, {y_dich}): không tới được")
+                        return
+                    if khoangcach < 1. or is_daoganduoc:
+                        if khoangcach < 1.:
+                            print(f"[DAOTAOBAODO] Đang đào tại {tenbandotrongmota} ({x_dich}, {y_dich})")
+                        else:
+                            self._solandaogantangbaodo[iddoituong] = self._solandaogantangbaodo.get(iddoituong, 0) + 1
+                            self.moitruong._inlog(f"[ĐÀO TÀNG BẢO ĐỒ] Đích {tenbandotrongmota} ({x_dich}, {y_dich}) không tới được, đào tại"
+                                                  f" ({x_hientai}, {y_hientai}) cách {khoangcach:.1f} ô (lần {self._solandaogantangbaodo[iddoituong]})")
+                            self.moitruong.action_tudongtimduong(0, 0, 0)
                         if iddoituong:
                             self.moitruong.action_sudungvatpham(iddoituong)
-                            self._thoidiemchodaotangbaodo = time.time() + 1.
+                            self._thoidiemchodaotangbaodo = time.time() + 1.5
                     else:
                         self.moitruong.action_tudongtimduong(x_dich, y_dich, idbandodich)
                     return
@@ -1463,6 +2266,8 @@ class TacTuHoatDong:
         for i in range(soluongvatphamhanhtrangtoida):
             tenvatpham = self.moitruong.get_tenvatphamhanhtrang(i)
             if tenvatpham == TANGBAODO:
+                if self._tangbaodoboquas and self.moitruong.get_iddoituongvatphamhanhtrang(i) in self._tangbaodoboquas:
+                    continue
                 mota = self.moitruong.get_motavatphamhanhtrang(i)
                 if mota:
                     timthay = re.search(r"Vị trí: \s*(.*?)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)", mota)

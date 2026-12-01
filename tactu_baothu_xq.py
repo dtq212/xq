@@ -277,12 +277,13 @@ class TacTuBaoThu:
                             #   1. Thiên Cân (choáng, chỉ khi mục tiêu gây choáng được): Cao Cấp (Cao Cấp Từ Năng Giao Động, 74234) rồi bản thường
                             #      (Từ Năng Giao Động, 74137)
                             #   2. Đóng Băng (chậm di chuyển + đánh 50%, mục tiêu đang dính Đóng Băng thì thôi): Cao Cấp (74235, đo trên Lầy 1451)
-                            #      rồi bản thường (theo tên)
-                            #   (Trói Buộc 74236 / 74139: người dùng 27/11 bảo không dùng nữa, là Trì Hoãn chỉ chậm di chuyển, kém Đóng Băng)
-                            #   4. Thiêu Đốt (mục tiêu đang dính Thiêu Đốt 9026 thì thôi): Cao Cấp (74233) rồi bản thường (74136, game ghi "Thêu đốt")
+                            #      rồi bản thường (74138, đo trên Kng 359)
+                            #   3. Thiêu Đốt (mục tiêu đang dính Thiêu Đốt 9026 thì thôi): Cao Cấp (74233) rồi bản thường (74136, game ghi "Thêu đốt")
+                            #   4. Trói Buộc (người dùng 30/11 thêm lại, ưu tiên thấp nhất; người dùng cho là Trì Hoãn, chỉ chậm di chuyển 50%):
+                            #      Cao Cấp (74236, đo trên 354) rồi bản thường (74139, đo trên 364); mục tiêu đang Trì Hoãn / Đóng Băng thì thôi
                             # Không spam: mỗi chiêu gửi 1 lần rồi khoá tới khi hồi chiêu xong (_is_kynangbaothudangkhoa); 2 chiêu cách nhau GIANCACHKYNANGBAOTHU;
                             # nhiều cửa sổ: giữ chỗ theo nhóm hiệu ứng trên mục tiêu (KHOAGIUCHO_BAOTHU*), bảo thú khác dùng chiêu nhóm khác
-                            # Ngoài mã còn nhận theo tên ô kỹ năng ("Từ Năng", "Đóng", "đốt") phòng bản Cao Cấp / bản khác chưa đo. Nội lực bảo thú dưới 60 thì thôi
+                            # Ngoài mã còn nhận theo tên ô kỹ năng ("Từ Năng", "Đóng", "đốt", "Trói") phòng bản Cao Cấp / bản khác chưa đo. Nội lực bảo thú dưới 60 thì thôi
                             diachimuctieu = self.moitruong.get_diachicosothongtinnhanvatmuctieudangchon()
                             if diachimuctieu and self._is_muctieukynangbaothu(diachimuctieu) and self.moitruong.get_noilucconlaibaothugiangho() >= 60:
                                 # Quái: get_is_cothegaychoang luôn True (chỉ xét người chơi) => đọc hiệu ứng choáng trên quái
@@ -300,7 +301,7 @@ class TacTuBaoThu:
                                         if not is_gaychoang:
                                             continue
                                         uutien = 0 if idkn == KYNANGBAOTHU_CAOCAPTHIENCAN or "Cao Cấp" in ten else 1
-                                    elif idkn == KYNANGBAOTHU_CAOCAPDONGBANG or "Đóng" in ten:
+                                    elif idkn in (KYNANGBAOTHU_CAOCAPDONGBANG, KYNANGBAOTHU_DONGBANG) or "Đóng" in ten:
                                         if self._is_dinhdongbang(diachimuctieu):
                                             continue
                                         uutien = 2 if idkn == KYNANGBAOTHU_CAOCAPDONGBANG or "Cao Cấp" in ten else 3
@@ -308,6 +309,10 @@ class TacTuBaoThu:
                                         if self._is_dinhthieudot(diachimuctieu):
                                             continue
                                         uutien = 6 if idkn == KYNANGBAOTHU_CAOCAPTHIEUDOT or "Cao Cấp" in ten else 7
+                                    elif idkn in (KYNANGBAOTHU_CAOCAPTROICHAN, KYNANGBAOTHU_TROICHAN) or "Trói" in ten:
+                                        if self._is_dinhdongbang(diachimuctieu) or self._is_dinhtrihoan(diachimuctieu):
+                                            continue
+                                        uutien = 8 if idkn == KYNANGBAOTHU_CAOCAPTROICHAN or "Cao Cấp" in ten else 9
                                     else:
                                         continue
                                     if not self._is_kynangbaothudangkhoa(idkn, self.moitruong.get_is_kynangbaothugianghosansang(i)):
@@ -329,6 +334,9 @@ class TacTuBaoThu:
                                             elif uutien <= 3:
                                                 # Đóng Băng chắc chắn dính (người dùng 28/11) => 1 bảo thú ném, bảo thú khác nhường
                                                 nhom, thoigiangiu = KHOAGIUCHO_BAOTHUDONGBANG, THOIGIANGIUDONGBANGBAOTHU
+                                            elif uutien >= 8:
+                                                # Trói Buộc: 1 bảo thú ném, bảo thú khác nhường như Đóng Băng
+                                                nhom, thoigiangiu = KHOAGIUCHO_BAOTHUTROIBUOC, THOIGIANGIUTROIBUOCBAOTHU
                                             else:
                                                 # Thiêu Đốt không giữ chỗ (người dùng 28/11: chiêu không chắc trúng thì cứ ném, đừng nhường):
                                                 # mục tiêu chưa cháy (đã lọc ở trên) thì bảo thú nào cũng ném
@@ -371,6 +379,13 @@ class TacTuBaoThu:
         except Exception:
             return set()
         return {h[0] for h in list(hieuungs)[:max(0, soluong)]}
+
+    def _is_dinhtrihoan(self, diachi):
+        # Mục tiêu đang dính Trì Hoãn (chậm di chuyển 50%, HIEUUNGTRIHOANBAOTHUs) hoặc tên hiệu ứng đã biết có "trì hoãn"
+        for ma in self._mahieuungs(diachi):
+            if ma in HIEUUNGTRIHOANBAOTHUs or "trì hoãn" in unicodedata.normalize("NFC", self.moitruong.get_tenhieuung(ma) or "").lower():
+                return True
+        return False
 
     def _is_dinhdongbang(self, diachi):
         # Mục tiêu đang dính Đóng Băng: mã trong HIEUUNGDONGBANGBAOTHUs hoặc tên hiệu ứng đã biết có "đóng băng"

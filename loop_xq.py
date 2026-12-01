@@ -197,11 +197,11 @@ class LoopChinh:
                     elif not self._guilenhchomenu(lenhs[0]):
                         break
 
-        if self.moitruong.get_idnguoichoi() in (342, 347, 354, 359, 364, 1163, 1451):
+        if self.moitruong.get_idnguoichoi() in (342, 347, 354, 359, 364, 1040, 1041, 1163, 1451):
             # Đọc tên hành trang 1 lần rồi chỉ gửi lệnh với món đang có: trước đây mỗi món gọi action_sudungvatphamhanhtrang đọc lại cả
             # ~96 ô (9 lần đọc cả hành trang mỗi lượt kể cả khi không có túi nào; py-spy 2026-11-14: ~8% thời gian bận của tiến trình)
             tenhanhtrangs = set(self.moitruong.get_danhsachtenvatphamhanhtrang())
-            for tenvatpham in ("Lễ Bao Khai Quốc", "Túi Ngân Lượng", "Túi Ngân Lượng Lớn", "Túi Kim Bảo", "Túi Quà Vô Song", "Túi Pháp Bảo", "Lăng Mộ Bảo Rương", ):
+            for tenvatpham in ("Lễ Bao Khai Quốc", "Túi Ngân Lượng", "Túi Ngân Lượng Lớn", "Túi Kim Bảo", "Túi Quà Vô Song", "Túi Pháp Bảo", ):
                 if tenvatpham in tenhanhtrangs and self.tactu.action_sudungvatphamhanhtrang(tenvatpham):
                     break
 
@@ -393,10 +393,14 @@ class LoopPhu:
         self.moitruong.action_ghiloimoinhom()
         # Có người dùng Thiên Lý Hữu Tình gọi tới: luôn chọn Xác nhận
         self.moitruong.action_tudongdongytrieutap()
+        # Bảng hiệu ứng client gần đầy 20 ô: xoá buff không tự buff lại (VIP, Nhân Sâm...) khỏi client để buff mới còn chỗ
+        self.moitruong.action_donbanghieuungday()
 
         # Thấy người chơi ẩn thân, hoặc người lạ ở map train, khi đang di chuyển theo lộ trình điểm đánh, hoặc thấy ẩn thân trong phó bản:
         # ngưng mọi hoạt động, báo Telegram (có nút Bật lại trên bảng điều khiển)
         self.tactu.action_kiemtraanthan()
+        # Đội ngũ đi theo của game: giữ cả lúc tạm ngưng (lúc đó chỉ cái này kéo nhân vật theo nhóm)
+        self.tactu.action_tudongtheosaunhomgame()
         if self.tactu.get_is_dangtamngung():
             return
 
@@ -423,6 +427,7 @@ class LoopPhu:
         self.tactu.action_tudonghoibangphai()
         if not is_dangxepkho:
             self.tactu.action_tudongmuavatpham()
+            self.tactu.action_tudongmobaohop()
             self.tactu.action_tudongsuavatpham()
 
         self.tactu.action_xulyhoithoainpc()

@@ -149,7 +149,10 @@ class CuaSo:
         self.moitruong.action_thietlaphookverle()
         self.moitruong.action_thietlaphookdochimucgoi()
         self.moitruong.action_thietlaphookvehieuungnhanvat()
+        self.moitruong.action_thietlaphookveiconphimtat()
         self.moitruong.action_thietlaphookvedoituong()
+        self.moitruong.action_thietlaphookveanthan()
+        self.moitruong.action_thietlaphookthemhieuung()
         self.moitruong.action_gohookhoatanhtancong()
         self.tactu = TacTu(self.moitruong)
         # Bot đọc gộp cả cửa sổ máy khác trong LAN (lan_xq), ghi vẫn vào máy này. Không bật LAN cũng bọc để đọc qua bản chụp nhớ tạm
@@ -219,6 +222,11 @@ class CuaSo:
 
         self.main_stop.set()
         self._chotoanbocacluongdunghan()
+        # Bot đã tắt cờ Đội ngũ đi theo phía client thì trả lại, không thì game không kéo nhân vật theo nhóm tới khi vào nhóm lại
+        try:
+            self.tactu.action_tracotheosaunhomgame()
+        except Exception:
+            pass
 
         if self.idcuaso in self.shared_data:
             del self.shared_data[self.idcuaso]
@@ -344,7 +352,7 @@ class CuaSo:
                     "_vanglai": self.tactu.get_vanglaishare(),
                     "_trangthaivanglai": self.tactu._trangthaivanglai,
                     "_is_tudongsudungkynang": self.tactu._is_tudongsudungkynang,
-                    "_is_chidungtudongtancong": self.tactu._is_chidungtudongtancong,
+                    "_is_tancongtoigian": self.tactu._is_tancongtoigian,
                     "_is_tudongsudungvatpham": self.tactu._is_tudongsudungvatpham,
                     "_is_tudongnhatvatpham": self.tactu._is_tudongnhatvatpham,
                     "_is_uutienmuctieupk": self.tactu._is_uutienmuctieupk,
@@ -357,14 +365,17 @@ class CuaSo:
                     "_is_tudongkhaikhoang": self.tactu._is_tudongkhaikhoang,
                     "_chienluocnguoila": self.tactu._chienluocnguoila,
                     "_thoigiantamngungnguoila": self.tactu._thoigiantamngungnguoila,
+                    "_thoigiantoigiannguoila": self.tactu._thoigiantoigiannguoila,
                     "_thoigianphanungnguoila": self.tactu._thoigianphanungnguoila,
                     "_bankinhtranhnguoila": self.tactu._bankinhtranhnguoila,
                     "_is_phatamnguoila": self.tactu._is_phatamnguoila,
                     "_is_telegramnguoila": self.tactu._is_telegramnguoila,
+                    "_is_ngungkhigapgm": self.tactu._is_ngungkhigapgm,
                     # Chỗ người lạ mình đang tránh (chiến lược tranh): bot cùng bản đồ tránh theo
                     "_toadonguoilas": self.tactu.get_toadonguoilatranh(),
                     "_is_tudongdichientruong": self.tactu._is_tudongdichientruong,
                     "_is_tudongdaotangbaodo": self.tactu._is_tudongdaotangbaodo,
+                    "_is_tudongmobaohop": self.tactu._is_tudongmobaohop,
 
                     "_is_chidanhnguoichoi": self.tactu._is_chidanhnguoichoi,
                     "_is_chidanhtinhanh": self.tactu._is_chidanhtinhanh,
@@ -428,6 +439,7 @@ class CuaSo:
                     "_is_hienhanhdongtrendau": self.tactu._is_hienhanhdongtrendau,
                     "_is_tutimduongtheosau": self.tactu._is_tutimduongtheosau,
                     "_is_theosautunhien": self.tactu._is_theosautunhien,
+                    "_is_tudongtheosaunhomgame": self.tactu._is_tudongtheosaunhomgame,
                     "_is_chaytoibuffthanhvien": self.tactu._is_chaytoibuffthanhvien,
                     "_is_chedobufftoanbang": self.tactu._is_chedobufftoanbang,
                     "_is_diquocgiatanthutienco": self.tactu._is_diquocgiatanthutienco,
@@ -985,6 +997,11 @@ class CuaSo:
                     self.tactu.battat_tutimduongtheosau()
                 elif cmd == "battat_theosautunhien":
                     self.tactu.battat_theosautunhien()
+                elif cmd == "battat_tudongtheosaunhomgame":
+                    self.tactu.battat_tudongtheosaunhomgame()
+                elif cmd == "tracotheosaunhomgame":
+                    # TroChoiManager.stop_all gửi trước khi kill tiến trình bot (kill thì tatauto không chạy)
+                    self.tactu.action_tracotheosaunhomgame()
                 elif cmd == "battat_chaytoibuffthanhvien":
                     self.tactu.battat_chaytoibuffthanhvien()
                 elif cmd == "battat_chedobufftoanbang":
@@ -1016,11 +1033,18 @@ class CuaSo:
                     self.tactu.battat_is_phatamnguoila()
                 elif cmd == "battat_telegramnguoila":
                     self.tactu.battat_is_telegramnguoila()
+                elif cmd == "battat_ngungkhigapgm":
+                    self.tactu.battat_is_ngungkhigapgm()
                 elif isinstance(cmd, str) and cmd.startswith("set_chienluocnguoila:"):
                     self.tactu.thietlap_chienluocnguoila(cmd.split(":", 1)[1])
                 elif isinstance(cmd, str) and cmd.startswith("set_thoigiantamngungnguoila:"):
                     try:
                         self.tactu.thietlap_thoigiantamngungnguoila(cmd.split(":", 1)[1])
+                    except Exception:
+                        pass
+                elif isinstance(cmd, str) and cmd.startswith("set_thoigiantoigiannguoila:"):
+                    try:
+                        self.tactu.thietlap_thoigiantoigiannguoila(cmd.split(":", 1)[1])
                     except Exception:
                         pass
                 elif isinstance(cmd, str) and cmd.startswith("set_thoigianphanungnguoila:"):
@@ -1058,8 +1082,8 @@ class CuaSo:
                     self.tactu.battat_is_tudongsudungvatpham()
                 elif cmd == "battat_tudongnhatvatpham":
                     self.tactu.battat_is_tudongnhatvatpham()
-                elif cmd == "battat_chidungtudongtancong":
-                    self.tactu.battat_chidungtudongtancong()
+                elif cmd == "battat_tancongtoigian":
+                    self.tactu.battat_tancongtoigian()
                 elif cmd == "them_tenmuctieutancong":
                     self.tactu.them_tenmuctieutancong(self.moitruong.get_tennhanvatchichuot())
                 elif cmd == "them_tenmuctieukhongtancong":
@@ -1101,6 +1125,10 @@ class CuaSo:
                     self.tactu.battat_is_uutienbaothukynangtrieuhoi()
                 elif cmd == "battat_tudongdaotangbaodo":
                     self.tactu.battat_tudongdaotangbaodo()
+                elif cmd == "battat_tudongmobaohop":
+                    self.tactu.battat_tudongmobaohop()
+                elif cmd == "mothu1baohop":
+                    self.tactu.action_mothu1baohop()
                 elif cmd == "battat_tudongeptinhnguyendon":
                     self.tactu.battat_tudongeptinhnguyendon()
                 elif cmd == "battat_tudongsudungkynangbaothu":

@@ -46,6 +46,9 @@ THOIGIANKIEMTRAGIVE = 3.
 # Không thấy người phân giải quanh mình chừng này giây thì thôi
 THOIGIANTIMNGUOIPHANGIAI = 60.
 THOIGIANTIMNPCPHANGIAI = 30.
+# Tự phân giải: món gửi SOLANPHANGIAITOIDA lần chưa mất thì bỏ qua chừng này giây rồi thử lại (trước 01/12 bỏ tới khi khởi động lại bot:
+# Dieu Khac 09:35 phân giải được 3 Tinh Trí Bảo Thạch Khoáng, 5 món sau gửi 3 lần không mất rồi đứng luôn)
+THOIGIANTHULAIPHANGIAI = 300.
 
 
 def _bodau(chu):
@@ -240,14 +243,22 @@ class TacTuPhanGiai:
         if not idnpc or idnpc <= 0:
             return
         mons, _ = self._laymonphangiai()
+        for m in mons:
+            if self._solanphangiaitudong.get(m[1], 0) >= SOLANPHANGIAITOIDA and now - self._lucphangiaitudong.get(m[1], 0.) > THOIGIANTHULAIPHANGIAI:
+                self._solanphangiaitudong.pop(m[1], None)
         conlai = [m for m in mons if self._solanphangiaitudong.get(m[1], 0) < SOLANPHANGIAITOIDA]
         if not conlai or not self._donochophangiai():
             return
         vitri, idmon, ten, _ = min(conlai, key = lambda m: self._solanphangiaitudong.get(m[1], 0))
         if moitruong.action_thucthicaulenh(f"pf4 {idnpc:x}# {MAKYNANGPHANGIAI} {idmon:x}#", douutien = DOUUTIEN_KHANCAP):
             solan = self._solanphangiaitudong[idmon] = self._solanphangiaitudong.get(idmon, 0) + 1
+            self._lucphangiaitudong[idmon] = now
             self.moitruong._inlog(f"[PHÂN GIẢI] Tự phân giải {ten} (ô {vitri}, còn {len(conlai)} món)" +
-                  (f" – gửi {solan} lần chưa mất, bỏ qua" if solan == SOLANPHANGIAITOIDA else ""))
+                  (f" – gửi {solan} lần chưa mất, bỏ qua {int(THOIGIANTHULAIPHANGIAI)}s" if solan == SOLANPHANGIAITOIDA else ""))
+            if solan > 1:
+                # Gửi lại = lần trước không mất: ghi khung chat 5s gần nhất để biết máy chủ báo lý do gì (chưa biết, 01/12)
+                dongs = [d for _, d in moitruong.get_lichsukhungchat5s()]
+                self.moitruong._inlog(f"[PHÂN GIẢI] Khung chat 5s: {' | '.join(dongs[-6:]) if dongs else '(trống)'}")
 
     def _tenluatnguoiphangiai(self, p):
         # Tên để xét luật NV của người phân giải: tên thật trong game khi đã thấy người đó (gõ không dấu / ID vẫn khớp NV), không thì chữ gõ

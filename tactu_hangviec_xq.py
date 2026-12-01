@@ -87,6 +87,8 @@ class TacTuHangViec:
             return "thienxu"
         if self._tapkich:
             return "tapkich"
+        if self._chientruong:
+            return "chientruong"
         if self._langlyson:
             return self._langlyson["phoban"]
         if self._matac:
@@ -212,6 +214,8 @@ class TacTuHangViec:
             self.huy_thienxu()
         elif viec == "tapkich":
             self.huy_tapkich()
+        elif viec == "chientruong":
+            self.huy_chientruong()
         elif viec in ("langlyson", "thanhkieu", "phongyeukinh"):
             self.huy_langlyson()
 

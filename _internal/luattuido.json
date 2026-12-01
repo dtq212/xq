@@ -204,6 +204,23 @@
     {
       "bat": true,
       "is_bao": false,
+      "hanhdong": "phangiai",
+      "ghichu": "Phân giải khoáng thạch (đặt trên luật Giữ Bảo Thạch)",
+      "ten": [],
+      "tenchua": [
+        "Thạch Khoáng"
+      ],
+      "loai": [],
+      "mota": [],
+      "mau": [],
+      "nhanvat": [
+        "Dieu Khac"
+      ],
+      "khi": []
+    },
+    {
+      "bat": true,
+      "is_bao": false,
       "hanhdong": "giu",
       "ghichu": "Tên có chữ không bán (cũ)",
       "ten": [],
@@ -302,11 +319,11 @@
       "tenchua": [],
       "loai": [],
       "mota": [
-        "Chưa Giám Định & cấp 30",
-        "Chưa Giám Định & cấp 35",
-        "Chưa Giám Định & cấp 40",
-        "Chưa Giám Định & cấp 45",
-        "Chưa Giám Định & cấp 50",
+        "cấp 30",
+        "cấp 35",
+        "cấp 40",
+        "45",
+        "50",
         "Chưa Giám Định & cấp 55",
         "Chưa Giám Định & cấp 60",
         "Chưa Giám Định & cấp 65",
@@ -314,7 +331,8 @@
         "Chưa Giám Định & cấp 80",
         "Chưa Giám Định & cấp 90",
         "Chưa Giám Định & cấp 100",
-        "Chưa Giám Định & cấp 110"
+        "Chưa Giám Định & cấp 110",
+        "Thần Phong Phi Phong"
       ],
       "mau": [
         "Lam Kim"
@@ -836,468 +854,41 @@
       "ghichu": "Tàng Bảo Đồ"
     }
   ],
-  "dung": [
-    {
-      "bat": true,
-      "vatpham": [
-        "Tiểu Pháp Lực Thạch"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 30,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 2.5,
-      "hieuung": [
-        "thieu_phapluc"
-      ],
-      "noi": [],
-      "monphai": [],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [],
-      "ghichu": "Pháp Lực Thạch"
+  "dungnhom": {
+    "giaihieuung": {
+      "bat": true
     },
-    {
+    "hoisinhluc": {
       "bat": true,
-      "vatpham": [
-        "Tiểu Huyết Thạch"
-      ],
-      "sinhluc": 75,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 2.5,
-      "hieuung": [
-        "thieu_huyetthach"
-      ],
-      "noi": [
-        "dangpk",
-        "khaikhoangpk"
-      ],
-      "monphai": [],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [],
-      "ghichu": "Huyết Thạch khi PK / khai khoáng"
+      "pk": 75,
+      "phoban": 25,
+      "datinh": 25,
+      "mat": 2500
     },
-    {
+    "hoinoiluc": {
       "bat": true,
-      "vatpham": [
-        "Tiểu Huyết Thạch"
-      ],
-      "sinhluc": 50,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 2.5,
-      "hieuung": [
-        "thieu_huyetthach"
-      ],
-      "noi": [],
-      "monphai": [
-        "maoson"
-      ],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [],
-      "ghichu": "Huyết Thạch Mao Sơn"
+      "pk": 75,
+      "phoban": 25,
+      "mat": 3000,
+      "re": 25
     },
-    {
+    "duytrisinhluc": {
       "bat": true,
-      "vatpham": [
-        "Tiểu Huyết Thạch"
-      ],
-      "sinhluc": 30,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 2.5,
-      "hieuung": [
-        "thieu_huyetthach"
-      ],
-      "noi": [],
-      "monphai": [],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [],
-      "ghichu": "Huyết Thạch máu thấp"
+      "chung": 25,
+      "pk": 75,
+      "khaikhoang": 75,
+      "maoson": 50
     },
-    {
+    "duytrinoiluc": {
       "bat": true,
-      "vatpham": [
-        "Thiên Nguyên Đơn"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 2.5,
-      "hieuung": [
-        "thieu_thiennguyen"
-      ],
-      "noi": [
-        "dangpk"
-      ],
-      "monphai": [
-        "daohoanguyen"
-      ],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [],
-      "ghichu": "Buff khi PK"
+      "chung": 25
     },
-    {
+    "hoitheluc": {
       "bat": true,
-      "vatpham": [
-        "Ngân Hạnh Tử"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 2.5,
-      "hieuung": [
-        "thieu_nganhanh"
-      ],
-      "noi": [
-        "dangpk"
-      ],
-      "monphai": [],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [],
-      "ghichu": "Buff khi PK"
+      "theluc": 5
     },
-    {
-      "bat": true,
-      "vatpham": [
-        "Xá Lợi Tử"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 2.5,
-      "hieuung": [
-        "thieu_xaloi"
-      ],
-      "noi": [
-        "dangpk"
-      ],
-      "monphai": [],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [],
-      "ghichu": "Buff khi PK"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Trị Dược",
-        "Thí Luyện Quả",
-        "Thí Luyện Đơn",
-        "Cấp Cứu Đơn",
-        "Hoạt Lạc Hoàn"
-      ],
-      "sinhluc": 75,
-      "matsinhluc": 2500,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 1.0,
-      "hieuung": [
-        "thieu_datinh"
-      ],
-      "noi": [
-        "dangpk"
-      ],
-      "monphai": [],
-      "chikhidanh": true,
-      "khongphobanrieng": true,
-      "nhanvat": [],
-      "ghichu": "Hồi sinh lực khi PK"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Trị Dược",
-        "Thí Luyện Quả",
-        "Thí Luyện Đơn",
-        "Cấp Cứu Đơn",
-        "Hoạt Lạc Hoàn"
-      ],
-      "sinhluc": 35,
-      "matsinhluc": 2500,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 1.0,
-      "hieuung": [
-        "co_datinh"
-      ],
-      "noi": [
-        "dangpk"
-      ],
-      "monphai": [],
-      "chikhidanh": true,
-      "khongphobanrieng": true,
-      "nhanvat": [],
-      "ghichu": "Hồi sinh lực khi PK (Dã Tính)"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Hoạt Lạc Hoàn",
-        "Trị Dược",
-        "Cấp Cứu Đơn",
-        "Thí Luyện Đơn",
-        "Thí Luyện Quả"
-      ],
-      "sinhluc": 35,
-      "matsinhluc": 2500,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 1.0,
-      "hieuung": [
-        "thieu_datinh"
-      ],
-      "noi": [
-        "phoban"
-      ],
-      "monphai": [],
-      "chikhidanh": false,
-      "khongphobanrieng": true,
-      "nhanvat": [],
-      "ghichu": "Hồi sinh lực ở phó bản"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Hoạt Lạc Hoàn",
-        "Trị Dược",
-        "Cấp Cứu Đơn",
-        "Thí Luyện Đơn",
-        "Thí Luyện Quả"
-      ],
-      "sinhluc": 35,
-      "matsinhluc": 2500,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 1.0,
-      "hieuung": [
-        "co_datinh"
-      ],
-      "noi": [
-        "phoban"
-      ],
-      "monphai": [],
-      "chikhidanh": false,
-      "khongphobanrieng": true,
-      "nhanvat": [],
-      "ghichu": "Hồi sinh lực ở phó bản (Dã Tính)"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Phục Dược",
-        "Long Tiên Thảo",
-        "Thí Luyện Đơn",
-        "Hoạt Tâm Đơn"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 75,
-      "matnoiluc": 3000,
-      "theluc": -1,
-      "giancach": 1.0,
-      "hieuung": [],
-      "noi": [
-        "dangpk"
-      ],
-      "monphai": [],
-      "chikhidanh": true,
-      "khongphobanrieng": true,
-      "nhanvat": [],
-      "ghichu": "Hồi nội lực khi PK"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Phục Dược",
-        "Hoạt Tâm Đơn",
-        "Thí Luyện Đơn",
-        "Long Tiên Thảo"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 35,
-      "matnoiluc": 3000,
-      "theluc": -1,
-      "giancach": 1.0,
-      "hieuung": [],
-      "noi": [
-        "phoban"
-      ],
-      "monphai": [],
-      "chikhidanh": true,
-      "khongphobanrieng": true,
-      "nhanvat": [],
-      "ghichu": "Hồi nội lực ở phó bản"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Khu Ma Tán",
-        "Thanh Tâm Đơn"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 1.0,
-      "hieuung": [
-        "bikhongche"
-      ],
-      "noi": [
-        "dangpk"
-      ],
-      "monphai": [],
-      "chikhidanh": true,
-      "khongphobanrieng": false,
-      "nhanvat": [],
-      "ghichu": "Giải hiệu ứng xấu"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Bát Tiên Đơn"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": 5,
-      "giancach": 30.0,
-      "hieuung": [],
-      "noi": [],
-      "monphai": [],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [],
-      "ghichu": "Hồi thể lực"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Bổ Tâm Đơn",
-        "Phục Dược"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 25,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 15.0,
-      "hieuung": [],
-      "noi": [],
-      "monphai": [],
-      "chikhidanh": true,
-      "khongphobanrieng": false,
-      "nhanvat": [
-        "Thk",
-        "Gạ",
-        "Lầy"
-      ],
-      "ghichu": ""
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Nhập Môn Y Thuật"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 30.0,
-      "hieuung": [],
-      "noi": [],
-      "monphai": [
-        "vanmongcoc"
-      ],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [
-        "Lầy"
-      ],
-      "ghichu": "Sử dụng nhập môn Y Thuật"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Nhập Môn Thân Thủ Vô Ảnh",
-        "Nhập Môn Kinh Lạc Học Thuyết",
-        "Nhập Môn Cơ Bản Quyền Cước",
-        "Nhập Môn Cơ Bản Đao Pháp",
-        "Nhập Môn Cơ Bản Kiếm Pháp",
-        "Nhập Môn Cơ Bản Thương Pháp",
-        "Nhập Môn Cơ Bản Bổng Pháp",
-        "Nhập Môn Ám Khí Đầu Xạ",
-        "Nhập Môn Chiêu Giá Chi Thuật",
-        "Nhập Môn Tụng Kinh",
-        "Nhập Môn Thiền Định",
-        "Nhập Môn Tu Tâm",
-        "Nhập Môn Đạo Gia Học Thuyết"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 60.0,
-      "hieuung": [],
-      "noi": [],
-      "monphai": [
-        "thucson"
-      ],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [],
-      "ghichu": "Đọc nhập môn cho Gạ"
-    },
-    {
-      "bat": true,
-      "vatpham": [
-        "Nhập Môn Cơ Bản Kiếm Pháp",
-        "Nhập Môn Tụng Kinh",
-        "Nhập Môn Kiện Thân"
-      ],
-      "sinhluc": 0,
-      "matsinhluc": 0,
-      "noiluc": 0,
-      "matnoiluc": 0,
-      "theluc": -1,
-      "giancach": 30.0,
-      "hieuung": [],
-      "noi": [],
-      "monphai": [],
-      "chikhidanh": false,
-      "khongphobanrieng": false,
-      "nhanvat": [
-        "Lầy"
-      ],
-      "ghichu": ""
+    "buff": {
+      "bat": true
     }
-  ]
+  }
 }

@@ -885,14 +885,14 @@ class TacTuSuMon:
         hoithoai["buocs"].pop(0)
         hoithoai["luc"] = now
 
-    def action_huynhiemvuthatbai(self, s, tenmuccha, nv, ghilog):
+    def action_huynhiemvuthatbai(self, s, tenmuccha, nv, ghilog, is_boqua = None):
         # Huỷ nhiệm vụ đầu tiên dưới mục cha tenmuccha (dùng chung Sư Môn / Danh Vọng): "quest giveup <mã>" như nút "Hủy Bỏ" + xác nhận
         # (mã như "quest intro", xem moitruong.get_manhiemvu). Game giãn cách giữa 2 lần huỷ: gửi lại cách nhau GIANCACHXINNHIEMVU giây
         # tới khi nhiệm vụ biến khỏi cửa sổ; kèm "quest list" để cửa sổ cập nhật. Mốc giãn cách chung với action_huynhiemvuhong (s không dùng)
         if time.time() - self._luchuynhiemvu <= GIANCACHXINNHIEMVU:
             return
         self._luchuynhiemvu = time.time()
-        ma = self.moitruong.get_manhiemvu(tenmuccha)
+        ma = self.moitruong.get_manhiemvu(tenmuccha, is_boqua)
         if not ma:
             ghilog(f"Nhiệm vụ {nv['ten']} thất bại / quá thời gian nhưng không đọc được mã để huỷ")
             return
