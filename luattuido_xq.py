@@ -59,7 +59,7 @@ import unicodedata
 from hangso_xq import (HACCAU, LAMCAU, HOACAU, HONGCAU, TUSAMDON, CAPCUUDON, HOATTAMDON, TUTAMDON, HOANGKIMTHANHY, TUKIMBAOHOP, TIENTE,
                        LEBAOKHAIQUOC, THANHTAMDON, TOAICAM, BAOTHUVATPHAMs, BUAGIAY, HYDUONG, TRANKY, TUIPHAPBAO, SOCAPDOANTHACH, TRUNGCAPDOANTHACH,
                        CAOCAPDOANTHACH, CHIENQUOCLENH, NHIEPHONLINH, CHUONGHAMTHIEN, BATTIENDON, CUULONGTHANHOATRAO, DAIPHAPLUCTHACH,
-                       TIEUPHAPLUCTHACH, DAIHUYETTHACH, TIEUHUYETTHACH, ANTHANHOAN, THUONGPHUONGBAOKIEM, DAUNANH, TIEUDAOTAN, QUYNGUYENDON,
+                       TIEUPHAPLUCTHACH, DAIHUYETTHACH, TIEUHUYETTHACH, ANTHANHOAN, THUONGPHUONGHAMNGU, DAUNANH, TIEUDAOTAN, QUYNGUYENDON,
                        KIMTANGTAN, KHIMACHDON, XALOITU, NGANHANHTU, TUTINHDON, PHUCSINHDON, THANHTAMDAN, KHUMATAN, THILUYENDON, THILUYENQUA,
                        CAOCAPBAOTHUTHUCPHAM, THUCANBAOTHUCAOCAP, ANXAPHU, NHANSAM, TAITAOHOAN, HOITHANHPHU, THIENLYHUUTINH, PHIHANHPHU, THOHANHCHAU, CAOBOCTACDAN,
                        TANGBAODO, THIENNGUYENDON, THIENNGUYENDAN, HOIBANGPHU, TINHNGUYENDON, CUONGTHIPHU, NGUYENLIEULUYENDONs,
@@ -83,6 +83,10 @@ DIEUKIENs = ("ten", "tenchua", "loai", "mota", "mau")
 TENDIEUKIEN = {"ten": "Tên đúng", "tenchua": "Tên chứa", "loai": "Loại chứa", "mota": "Mô tả chứa", "mau": "Màu tên"}
 # Nhãn ô nhập ở form sửa luật (giao diện): như TENDIEUKIEN, "Màu tên" kèm các giá trị gõ được
 NHANDIEUKIEN = {**TENDIEUKIEN, "mau": "Màu tên (Lam Kim / Hoàng Kim / Tím)"}
+# Điều kiện thêm của luật hành động (ô tích dưới "Mô tả chứa"): món hỏng, độ bền 0/x (người dùng 2026-12-03: vứt pháp bảo hỏng).
+# Độ bền đọc theo TỪNG món (mô tả cho các điều kiện kia lưu theo tên nên không phân biệt món hỏng / còn bền). Không tính là điều
+# kiện chính: luật vẫn cần tên / loại / mô tả / màu, không thì luật Vứt + Hỏng khớp mọi đồ hỏng (cả trang bị sửa được)
+DIEUKIENHONG = "honghong"
 # Điều kiện "mau": tên màu người dùng gõ (đã chuanhoa) -> mã màu ESC đầu mô tả thô của món (MoiTruong.get_motathovatphamhanhtrangcosan;
 # Lam Kim \x1bC, Hoàng Kim \x1bY, tím \x1bp như tactu_langlyson_xq). 16/11: Săn Tinh Anh rơi đồ Lam Kim, về bán rác thường bán mất
 # (chỉ bán rác Phong Yêu Kính mới chừa màu) -> cho bảng Cất kho / luật Giữ lọc theo màu tên
@@ -185,7 +189,7 @@ LUATMACDINH = [
     {"hanhdong": HANHDONG_GIU, "ghichu": "Danh sách không bán (cũ)", "ten": _khongtrung(
         *_VATPHAMTUDONGNHATCU, *BAOTHUVATPHAMs, BUAGIAY, HYDUONG, TRANKY, TUIPHAPBAO, SOCAPDOANTHACH, TRUNGCAPDOANTHACH, CAOCAPDOANTHACH,
         CHIENQUOCLENH, NHIEPHONLINH, CHUONGHAMTHIEN, BATTIENDON, CUULONGTHANHOATRAO, DAIPHAPLUCTHACH, TIEUPHAPLUCTHACH, DAIHUYETTHACH,
-        TIEUHUYETTHACH, THUONGPHUONGBAOKIEM, DAUNANH, TIEUDAOTAN, QUYNGUYENDON, KIMTANGTAN, KHIMACHDON, XALOITU, NGANHANHTU,
+        TIEUHUYETTHACH, THUONGPHUONGHAMNGU, DAUNANH, TIEUDAOTAN, QUYNGUYENDON, KIMTANGTAN, KHIMACHDON, XALOITU, NGANHANHTU,
         TUTINHDON, PHUCSINHDON, THANHTAMDAN, KHUMATAN, THILUYENDON, THILUYENQUA, CAOCAPBAOTHUTHUCPHAM, THUCANBAOTHUCAOCAP, ANXAPHU, NHANSAM, TAITAOHOAN,
         HOITHANHPHU, THIENLYHUUTINH, PHIHANHPHU, THOHANHCHAU, CAOBOCTACDAN, TANGBAODO, THIENNGUYENDON, THIENNGUYENDAN, HOIBANGPHU,
         TINHNGUYENDON, "Đá Kim Cương", "Đế Kim Cương", "Chuôi Kim Cương", "Khoan Kim Cương", "Cờ Đỏ", "Sao Vàng", "Cường Hóa Ngân Châm Độ Ách",
@@ -379,6 +383,7 @@ def _chuanhoaluat(luat):
     luat["khi"] = [m for m in _danhsach(luat.get("khi")) if m in TENVIECLUAT]
     luat["bat"] = bool(luat.get("bat", True))
     luat["is_bao"] = bool(luat.get("is_bao", False))
+    luat[DIEUKIENHONG] = bool(luat.get(DIEUKIENHONG, False))
     luat.pop("is_catkho", None)
     if luat.get("hanhdong") not in TENHANHDONG:
         luat["hanhdong"] = HANHDONG_GIU
@@ -626,9 +631,10 @@ def is_cancanmota(luat):
     return bool(luat.get("loai") or luat.get("mota"))
 
 
-def khopluat(luat, ten, laymota, laymau = None):
+def khopluat(luat, ten, laymota, laymau = None, layhong = None):
     # laymota() -> (loại, mô tả) hoặc None khi chưa đọc được (chỉ gọi khi luật có điều kiện loại / mô tả). laymau() -> mã màu tên món
     # ("\x1bC"..., "" = không màu) hoặc None khi chưa đọc được (chỉ gọi khi luật có điều kiện màu; không truyền = chưa biết).
+    # layhong() -> True (độ bền 0/x) / False / None chưa đọc được, chỉ gọi khi luật tích Hỏng; không truyền = không khớp luật tích Hỏng.
     # Trả về True / False / None (None = chưa biết, cần mô tả / màu mà chưa đọc được). Luật không có điều kiện nào thì không khớp gì
     # (khớp mọi món mà là luật vứt / bán thì mất cả túi)
     if not any(luat.get(d) for d in DIEUKIENs):
@@ -646,6 +652,12 @@ def khopluat(luat, ten, laymota, laymau = None):
             return None
         if not _khopdong(luat["mau"], lambda g: MAUTEN.get(chuanhoa(g)) == mau):
             return False
+    if luat.get(DIEUKIENHONG):
+        hong = layhong() if layhong else False
+        if hong is None:
+            return None
+        if not hong:
+            return False
     if not is_cancanmota(luat):
         return True
     mota = laymota()
@@ -659,7 +671,7 @@ def khopluat(luat, ten, laymota, laymau = None):
     return True
 
 
-def timluat(ten, laymota, dulieu = None, tennhanvat = None, laymau = None, viecs = None):
+def timluat(ten, laymota, dulieu = None, tennhanvat = None, laymau = None, viecs = None, layhong = None):
     # Luật đầu tiên khớp món tên ten (dict), None = không luật nào khớp, "chuabiet" = có luật cần mô tả mà chưa đọc được.
     # tennhanvat: bỏ qua luật chỉ dành cho nhân vật khác (is_apdungnhanvat); viecs: việc đang làm, bỏ qua luật "khi" việc khác
     if not ten:
@@ -667,7 +679,7 @@ def timluat(ten, laymota, dulieu = None, tennhanvat = None, laymau = None, viecs
     for luat in (dulieu or tailuat())["luat"]:
         if not luat["bat"] or not is_apdungnhanvat(luat, tennhanvat) or not is_apdungviec(luat, viecs):
             continue
-        khop = khopluat(luat, ten, laymota, laymau)
+        khop = khopluat(luat, ten, laymota, laymau, layhong)
         if khop is None:
             return "chuabiet"
         if khop:
@@ -743,6 +755,8 @@ def motaluat(luat, sohienthi = 3):
         if luat.get(d):
             giatris = ", ".join(f'"{g}"' for g in luat[d][:sohienthi]) + (f" +{len(luat[d]) - sohienthi}" if len(luat[d]) > sohienthi else "")
             phans.append(f"{TENDIEUKIEN[d]} {giatris}")
+    if phans and luat.get(DIEUKIENHONG):
+        phans.append("Hỏng (độ bền 0)")
     if not phans:
         return "(chưa có điều kiện, không khớp món nào)"
     if luat.get("nhanvat"):

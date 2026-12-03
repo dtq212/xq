@@ -409,12 +409,19 @@ class TacTuDiChuyen:
             if is_log: print("[DEBUG-MOVE] BỊ CHẶN: Đang CLICK CHUỘT TRÁI")
             self._lammoitheodoitiepcan()
             return
-        if self.moitruong.get_is_dangvankhi() and not self._is_ngatvankhiloidongcuuthien():
+        if self.moitruong.get_is_dangvankhi() and not self._is_ngatvankhiloidongcuuthien() and not self._is_ngatvankhiphutheosau():
             if is_log: print("[DEBUG-MOVE] BỊ CHẶN: Đang VẬN KHÍ")
             self._lammoitheodoitiepcan()
             return
+        if self._thoidiemngatvankhiphutheosau and not self.moitruong.get_is_dangvankhi():
+            # Đã ngắt xong vận khí phù theo sau
+            self._thoidiemngatvankhiphutheosau = 0.
+            self._vankhiphutheosau = None
         if self.get_is_chotruongnhomvankhivao():
-            # Trưởng nhóm (người mình theo sau) đang vận khí vào Thành Kiều: thành viên đi là mất vận khí cả nhóm
+            # Trưởng nhóm (người mình theo sau) đang vận khí vào Thành Kiều: thành viên đi là mất vận khí cả nhóm. Đang chạy dở thì ngắt
+            # hẳn: chỉ không gửi lệnh mới thì client vẫn đi nốt đường cũ (02/12 09:36:15 364 gửi tiếp go 218,64 / 220,66 sau khi đã báo đứng im)
+            if idtuthenhanvat == TUTHENHANVAT_DICHUYEN:
+                self.moitruong.action_ngatdichuyen()
             self._lammoitheodoitiepcan()
             return
         # Chiêu kéo dài tới hết tư thế ra chiêu (Ngự Kiếm Phi Tiên...): còn tư thế ra chiêu thì giữ đứng yên.
@@ -565,8 +572,12 @@ class TacTuDiChuyen:
         elif is_yeucaunhatvatphamcholau:
             yeucauduocchon = self._yeucaunhatvatpham
             lydochon = "NHẶT ĐỒ (CHỜ QUÁ LÂU)"
-        elif self._yeucautancongxuat:
-            yeucauduocchon = self._yeucautancongxuat
+        elif diachimuctieudangchon and (yeucaucua := self.get_yeucaudungcuachientruong(diachimuctieudangchon)):
+            # Chiến trường: đánh boss cuối không có người cùng phe khác => đứng cửa căn cứ chờ boss ra (tactu_hoatdong_xq)
+            yeucauduocchon = yeucaucua
+            lydochon = "CHIẾN TRƯỜNG ĐỨNG CỬA"
+        elif (yeucautancong := self._yeucautancongxuat) and self._is_yeucautancongconhople(yeucautancong):
+            yeucauduocchon = yeucautancong
             lydochon = "TẤN CÔNG"
         elif is_yeucaunhatvatpham and not is_muctieupk:
             yeucauduocchon = self._yeucaunhatvatpham
@@ -665,6 +676,9 @@ class TacTuDiChuyen:
                         yeucauduocchon["diachimuctieu"] = None
                         yeucauduocchon["khoangcachtoida"] = 0
 
+        # Lý do di chuyển vừa chọn: vòng kỹ năng xem có đang đi đường không (_is_dangdiduong, không dừng lại buff duy trì)
+        self._lydochondichuyen = lydochon if yeucauduocchon else "KHÔNG CÓ"
+        self._thoidiemlydochondichuyen = time.time()
         self._logdichuyen(lydochon, yeucauduocchon)
         self._ghihanhdongdichuyen(lydochon, yeucauduocchon)
 
@@ -739,6 +753,25 @@ class TacTuDiChuyen:
                 self._theodoitiepcan = [iddoituongmuctieudanggom, khoangcachquai, time.time()]
             elif time.time() - theodoi[2] > THOIGIANTIEPCANKHONGGANTHEM:
                 lydo = f"{THOIGIANTIEPCANKHONGGANTHEM:.0f}s không gần thêm (còn {khoangcachquai:.1f} ô)"
+                # Lưới vật cản có đường ngắn tới quái => không phải vật cản mà toạ độ client lệch máy chủ (log 342 02/12 08:05:40-46 Lăng
+                # Ly Sơn: Thỏ cách boss Đường Truy 2-3 ô, ô bước (168, 171) mà toạ độ vẽ (169, 168), spam kill 6s không nhích => bỏ qua
+                # "Vật cản" 30s). Làm mới toạ độ (lệnh danh hiệu) và cho thêm THOIGIANTIEPCANKHONGGANTHEM giây; đã làm mới mà vẫn
+                # không gần thêm thì mới bỏ qua như cũ
+                sobuoc = self.moitruong.get_sobuocduongtoi(*self.moitruong.get_toado(diachimuctieudanggom),
+                                                           yeucauduocchon.get("khoangcachtoida", 0.))
+                is_duongthong = sobuoc is not None and sobuoc <= khoangcachquai * HESODUONGVONGTOIDA + SOBUOCDUONGVONGCONGTHEM
+                if is_duongthong and len(theodoi) < 4:
+                    thoidiemhientai = time.time()
+                    if thoidiemhientai - self._thoidiemlammoitoado >= THOIGIANGIANCACHLAMMOITOADO \
+                            and self.action_lammoitrangthai(is_batbuoc = True):
+                        self._thoidiemlammoitoado = thoidiemhientai
+                        self._toadotruoclammoi = self.moitruong.get_toado()
+                        self.moitruong._inlog(f"[LÀM MỚI TOẠ ĐỘ] tiếp cận {self.moitruong.get_tendoituong(diachimuctieudanggom)}: {lydo}"
+                                              f" mà lưới vật cản có đường {sobuoc} bước => lệch toạ độ, làm mới thay vì bỏ qua")
+                        self._theodoitiepcan = [iddoituongmuctieudanggom, khoangcachquai, thoidiemhientai, True]
+                        lydo = None
+                elif is_duongthong:
+                    lydo += f", đã làm mới toạ độ, lưới vật cản có đường {sobuoc} bước"
             if lydo:
                 print(f"[DEBUG-MOVE] Tiếp cận QUÁI {hex(iddoituongmuctieudanggom)}: {lydo}, vật cản. "
                       f"Bỏ qua {THOIGIANBOQUAMUCTIEUKHONGTIEPCAN:.0f}s.")
@@ -749,7 +782,9 @@ class TacTuDiChuyen:
                     # Phong Yêu Kính: cận chiến không tới được thì báo người đánh xa cùng nhóm tới bờ bắn
                     self._ghiquaiketcanchienpy(iddoituongmuctieudanggom, self.moitruong.get_toado(diachimuctieudanggom))
                 # Quái / mình đi xa chỗ cũ thì gỡ sớm (_kiemtrahetboquavatcan)
-                self._boquamuctieuvatcan(iddoituongmuctieudanggom, "Vật cản, không tới gần được", diachimuctieudanggom)
+                self._boquamuctieuvatcan(iddoituongmuctieudanggom,
+                                         "Lệch toạ độ, không tới gần được" if "đã làm mới toạ độ" in lydo else "Vật cản, không tới gần được",
+                                         diachimuctieudanggom)
                 self.moitruong.set_diachicosothongtinnhanvatmuctieudangchon(0)
                 self._theodoitiepcan = None
                 self._idmuctieudangtheokiemtraket = 0
@@ -1145,7 +1180,11 @@ class TacTuDiChuyen:
                     viecs.append((0, VITRIKYNANG_CAITUHOANSINH, "hồi sinh"))
                 return viecs
             is_thieudot = is_biethieuung and co((HIEUUNGKYNANG_THIEUDOT,), 0)
-            if is_biethieuung and co((HIEUUNGKYNANG_THUCCOT, HIEUUNGKYNANG_THUCGIAP, HIEUUNGKYNANG_THIEUDOT, HIEUUNGKYNANG_THAUCOTDINH,
+            # Chiến trường: không tự dùng Tẩy Trần Quyết (người dùng 2026-12-03), như tactu_muctieu
+            is_khongtaytran = idbando == BANDO_CHIENTRUONG
+            if is_khongtaytran:
+                pass
+            elif is_biethieuung and co((HIEUUNGKYNANG_THUCCOT, HIEUUNGKYNANG_THUCGIAP, HIEUUNGKYNANG_THIEUDOT, HIEUUNGKYNANG_THAUCOTDINH,
                                       HIEUUNGKYNANG_KHONGTHUNHAPBACHNHAN), 0) or info.get("is_batdong"):
                 viecs.append((1, VITRIKYNANG_TAYTRANQUYET, "Tẩy Trần Quyết"))
             if not is_thieudot:
@@ -1155,7 +1194,7 @@ class TacTuDiChuyen:
                 if mau <= self._laynguongbommau(is_datinhcuongluc, is_dangbatpk):
                     for vitri in self._get_kynangbommauvanmongcocs():
                         viecs.append((2, vitri, f"bơm máu ({mau}%)"))
-            if is_biethieuung and co((HIEUUNGKYNANG_THUCTAM, HIEUUNGKYNANG_LACKICH, HIEUUNGKYNANG_DONGBANG), 0):
+            if not is_khongtaytran and is_biethieuung and co((HIEUUNGKYNANG_THUCTAM, HIEUUNGKYNANG_LACKICH, HIEUUNGKYNANG_DONGBANG), 0):
                 viecs.append((3, VITRIKYNANG_TAYTRANQUYET, "Tẩy Trần Quyết"))
             if uutien != 1 or not is_biethieuung:
                 return viecs
@@ -1165,13 +1204,14 @@ class TacTuDiChuyen:
                     viecs.append((4, VITRIKYNANG_NGANCHAMDOACH, "Ngân Châm Độ Ách"))
                 if is_cankimcham and not co((HIEUUNGKYNANG_KIMCHAMDOACH,), 1):
                     viecs.append((5, VITRIKYNANG_KIMCHAMDOACH, "Kim Châm Độ Ách"))
-                if not co((HIEUUNGKYNANG_CUONGTHETHUAT,), 1):
+                if idbando != BANDO_CHIENTRUONG and not co((HIEUUNGKYNANG_CUONGTHETHUAT,), 1):
                     viecs.append((6, VITRIKYNANG_CUONGTHETHUAT, "Cường Thể Thuật"))
             if is_thieudot and not co((HIEUUNGKYNANG_LINHKHIHOTHE,), 1):
                 viecs.append((7, VITRIKYNANG_LINHKHIHOTHE, "Linh Khí Hộ Thể"))
         elif tenmonphai == "daohoanguyen":
             # Hộ Thể Kim Cang cho thành viên nhóm thiếu (không dùng ở Niết Bàn; Đào Hoa khác đứng trước trong tổ đội ở gần thì nhường)
-            if uutien == 1 and is_biethieuung and not is_dachet and not self.moitruong.is_nietban and not self._is_nhuongbuffdaohoanguyen() \
+            if uutien == 1 and is_biethieuung and not is_dachet and not self.moitruong.is_nietban and idbando != BANDO_CHIENTRUONG \
+                    and not self._is_nhuongbuffdaohoanguyen() \
                     and not co((HIEUUNGKYNANG_HOTHEKIMCANG,), 1):
                 viecs.append((0, VIRIKYNANG_HOTHEKIMCANG, "Hộ Thể Kim Cang"))
         elif tenmonphai == "thucson":
@@ -1233,6 +1273,8 @@ class TacTuDiChuyen:
         idnguoichoi = self.moitruong.get_idnguoichoi()
         idthanhviens = set(self.moitruong.get_danhsachidnguoichoithanhviennhoms() or ())
         idquens = set(self.get_idnguoiquens() or ())
+        # Đang chạy vì việc đi đường khác (không phải chính việc chạy tới buff này)
+        is_diduong = self._lydochondichuyen != "CHẠY TỚI BUFF THÀNH VIÊN" and self._is_dangdiduong()
         ungviens = []
         for idcuaso, info in danhsach:
             if idcuaso == self.idcuaso or not isinstance(info, dict):
@@ -1260,6 +1302,10 @@ class TacTuDiChuyen:
             # (trong thành không buff các chiêu này, người dùng 2026-11-30)
             if viecs and self.moitruong.get_is_trongnoithanh(x, y):
                 viecs = [v for v in viecs if v[1] not in KYNANGKHONGBUFFTRONGTHANHs]
+            # Đang đi đường (đi dạo, nhặt đồ...): không bỏ đường để chạy tới buff duy trì (người dùng 2026-12-03); hồi máu / hồi sinh / giải
+            # vẫn chạy tới. Đang chạy tới đúng người này thì cứ chạy tiếp (không bỏ giữa chừng rồi lại chọn lại)
+            if viecs and is_diduong and idtv != self._idchaytoibuff:
+                viecs = [v for v in viecs if v[1] not in VITRIKYNANGBUFFDUYTRIs]
             if not viecs:
                 continue
             hang, _, lydo = min(viecs, key = lambda v: v[0])
@@ -1366,12 +1412,14 @@ class TacTuDiChuyen:
         # Bật rồi thì game giữ tới khi rời nhóm (người dùng 2026-12-01) => thường chỉ gửi 1 lần sau mỗi lần vào nhóm; chưa thấy hiệu ứng
         # thì gửi lại cách nhau THOIGIANGUILAITHEOSAUNHOMGAME giây
         self._giucotheosaunhomgame()
-        if not self._is_tudongtheosaunhomgame:
+        # Tắt bot (Ctrl+W / nút Tắt): người dùng tự chơi, không gửi "team follow" (người dùng 2026-12-01); tạm ngưng vì GM / người lạ
+        # / ẩn thân thì vẫn gửi
+        moitruong = self.moitruong
+        if not self._is_tudongtheosaunhomgame or self._is_tatbot:
             return
         now = time.time()
         if now - self._thoidiemguitheosaunhomgame < THOIGIANGUILAITHEOSAUNHOMGAME:
             return
-        moitruong = self.moitruong
         if not moitruong.get_is_dangnamtrongnhom() or moitruong.get_is_truongnhom():
             return
         if moitruong.get_is_cohieuungs({HIEUUNGKYNANG_THEOSAUNHOM}, True):
@@ -1545,11 +1593,63 @@ class TacTuDiChuyen:
         xaphutruoc = self._xaphunietban
         nhan = f"[THEO SAU] Người được theo sau {'đang tới' if is_theodich else 'ở'} {laytenbando(idbandodich)}"
         yeucau = self._thuchienbuocditoibando(buoc, idbandodich, toadodich, nhan)
+        khoa = self.moitruong.get_khoavankhihientai()
+        if khoa and khoa[0] in TENKHOAVANKHIHOITHANHs and khoa[1] != self._vankhiphutheosau:
+            # Vừa vận khí phù vì theo sau: đánh dấu để ngắt nếu người được theo sau tới gần trước khi phù xong (_is_ngatvankhiphutheosau)
+            self._vankhiphutheosau = khoa[1]
         if self._xaphunietban and self._xaphunietban != xaphutruoc:
             # Vừa bắt đầu chuyến Hồi Môn Phái + Xa Phu vì theo sau: đánh dấu để huỷ khi người được theo sau sang / đổi đích bản đồ khác
             self._xaphunietbantheosau = (self._xaphunietban, idbandodich)
         if yeucau:
             self._yeucautheosau = yeucau
+        return True
+
+    def _is_ngatvankhiphutheosau(self):
+        # Đang vận khí Hồi Thành Phù / Hồi Môn Phái / Tín Vật do theo sau gây ra (_xulyphutheosau) mà người được theo sau (cùng máy) đã về
+        # cùng bản đồ, cách trong KHOANGCACHNGATPHUTHEOSAU ô: phù nữa là phí (về thành / môn phái rồi lại phải đi ngược lại) => bỏ khoá,
+        # bước 1 ô về phía họ để ngắt vận khí, rồi theo sau chạy bộ như thường (người dùng dặn 2026-12-02).
+        # Gọi khi game đang báo vận khí; True: coi như không vận khí (đã / đang ngắt)
+        thoidiemhientai = time.time()
+        if self._thoidiemngatvankhiphutheosau:
+            if thoidiemhientai - self._thoidiemngatvankhiphutheosau > THOIGIANTHUNGATPHUTHEOSAU:
+                # Gửi đi mấy lần mà vẫn vận khí: thôi, để phù chạy nốt
+                self._thoidiemngatvankhiphutheosau = 0.
+                self._vankhiphutheosau = None
+                return False
+        else:
+            khoa = self.moitruong.get_khoavankhihientai()
+            if not khoa or khoa[0] not in TENKHOAVANKHIHOITHANHs or khoa[1] != self._vankhiphutheosau:
+                return False
+            if not self._is_tudongtheosau or not self._is_tutimduongtheosau:
+                return False
+            info = self._laythongtinmuctieutheosaucuasokhac()
+            if not info or not self.moitruong.get_is_cungbando(info):
+                return False
+            toado = self._laytoadomuctieutheosau()
+            if not toado:
+                return False
+            xminh, yminh = self.moitruong.get_toado()
+            khoangcach = math.hypot(toado[0] - xminh, toado[1] - yminh)
+            if khoangcach > KHOANGCACHNGATPHUTHEOSAU:
+                return False
+            self.moitruong._inlog(f"[THEO SAU] Người được theo sau đã ở {laytenbando(self.moitruong.get_idbandohientai())} cách"
+                                  f" {khoangcach:.0f} ô: ngắt vận khí {khoa[0]}, chạy bộ theo")
+            self.moitruong.action_huykhoavankhihoithanh()
+            # Bỏ cả chuyến Xa Phu về Tân Thủ Thôn đi kèm (nếu có) và không tính lần phù này vào bộ đếm lặp Hồi Thành Phù
+            self._xaphunietban = None
+            self._xaphunietbantheosau = None
+            self._thoidiemhoithanhphus = [v for v in self._thoidiemhoithanhphus if v[0] < khoa[1] - 1.]
+            self.ghi_hanhdong("Ngắt vận khí phù: người được theo sau đã ở gần", "Tự động theo sau", khoa = "ngatphutheosau")
+            self._thoidiemngatvankhiphutheosau = thoidiemhientai
+        # Di chuyển mới ngắt vận khí: bước 1 ô về phía người được theo sau (đứng đúng ô họ thì bước sang ô bên cạnh)
+        toado = self._laytoadomuctieutheosau()
+        xminh, yminh = self.moitruong.get_toado()
+        if toado and (round(toado[0]), round(toado[1])) != (round(xminh), round(yminh)):
+            dx, dy = toado[0] - xminh, toado[1] - yminh
+            x, y = round(xminh + (dx > 0.5) - (dx < -0.5)), round(yminh + (dy > 0.5) - (dy < -0.5))
+        else:
+            x, y = round(xminh) + 1, round(yminh)
+        self.moitruong.action_dichuyenoo(x, y, delay = 0.3)
         return True
 
     def _laydichtheosau(self, info, idbandotheosau, idbandohientai):
@@ -1753,6 +1853,9 @@ class TacTuDiChuyen:
             return
         moitruong.action_ngatdichuyen()
         if moitruong.get_idtuthenhanvat() != TUTHENHANVAT_DUNGIM:
+            return
+        # Giữ chỗ chung với Hồi Thành Phù: không bay cùng lúc với nhân vật khác cùng máy (người dùng 2026-12-03)
+        if not self.action_thugiuhoithanh("Xuyên Không Hành"):
             return
         moitruong._inlog(f"{nhanlog} => {mota}")
         moitruong.action_thucthicaulenh(f"pf {VITRIKYNANG_XUYENKHONGHANH}.{o}")
@@ -1982,6 +2085,39 @@ class TacTuDiChuyen:
             return f"Lộ trình điểm đánh #{self._iddiemdanhxungquanhhientai + 1}"
         return "Đi dạo / dò bản đồ"
 
+    def _is_yeucautancongconhople(self, yeucau):
+        # Yêu cầu tấn công / tới gần buff xuất từ luồng kỹ năng giữ mục tiêu theo địa chỉ ô; tới lượt luồng di chuyển dùng thì ô có thể đã
+        # đổi chủ (client dựng lại bảng đối tượng). Ô giờ là bảo thú vật phẩm / NPC hoặc ID khác lúc xuất => bỏ yêu cầu lượt này (đứng
+        # yên ~0.1s chờ lượt kỹ năng sau tính lại) thay vì chạy về chỗ đối tượng lạ (log 354 2026-12-02 02:43:45, xem _is_diachimuctieudoichu)
+        diachi = yeucau.get("diachimuctieu")
+        if not diachi or not self._is_diachimuctieudoichu(diachi, yeucau.get("idmuctieu")):
+            return True
+        # Luồng di chuyển chạy mỗi 0.05s: mỗi yêu cầu chỉ log 1 lần
+        if yeucau.get("is_dalogdoichu"):
+            return False
+        yeucau["is_dalogdoichu"] = True
+        idxuat = yeucau.get("idmuctieu") or 0
+        self.moitruong._inlog(f"[DI CHUYỂN] bỏ yêu cầu tấn công: ô mục tiêu đổi chủ (ID lúc xuất {hex(idxuat)},"
+                              f" giờ {self.moitruong.get_tendoituong(diachi) or '?'} ID {hex(self.moitruong.get_iddoituong(diachi))})")
+        # Cùng ID lúc xuất bị đổi chủ lặp lại => ô "ma": client dùng lại ô cho đủ thứ đối tượng (Song Tử Anh Minh, Ngọc Cái, bảo thú...),
+        # thỉnh thoảng ô lại hiện dữ liệu cũ của con quái đã ra khỏi tầm. Log 347 Ngốc 2026-12-02 17:17-17:22 Phong Yêu Kính: "Ngô Quốc
+        # Kính Yêu" 0xceaff ở (96, 113) cách ~16 ô, ~1s chọn lại 1 lần, rồi bỏ, rơi xuống Đi dạo => nhảy qua lại 2 hoạt động suốt 5 phút.
+        # Bỏ qua ID đó THOIGIANBOQUAMUCTIEUDOICHU giây như mục tiêu lỗi (_idmuctieubiloi_map tự xoá sau 120s: lùi mốc để hết đúng hạn)
+        if idxuat:
+            thoidiemhientai = time.time()
+            dem = self._demdoichumuctieu_map
+            for k in [k for k, v in dem.items() if thoidiemhientai - v[1] > THOIGIANDEMDOICHUMUCTIEU]:
+                del dem[k]
+            solan = dem.get(idxuat, (0, 0.))[0] + 1
+            dem[idxuat] = (solan, thoidiemhientai)
+            if solan >= SOLANDOICHUBOQUAMUCTIEU:
+                dem.pop(idxuat, None)
+                self._idmuctieubiloi_map[idxuat] = thoidiemhientai - (120. - THOIGIANBOQUAMUCTIEUDOICHU)
+                self._ghimuctieuboqua(idxuat, "Ô đối tượng đổi chủ liên tục", yeucau.get("tenmuctieu") or "")
+                self.moitruong._inlog(f"[DI CHUYỂN] {hex(idxuat)} {yeucau.get('tenmuctieu') or ''}: ô đổi chủ {solan} lần trong"
+                                      f" {THOIGIANDEMDOICHUMUCTIEU:.0f}s => bỏ qua {THOIGIANBOQUAMUCTIEUDOICHU:.0f}s")
+        return False
+
     def _ghihanhdongdichuyen(self, lydochon, yeucau):
         try:
             muctieu = ""
@@ -2137,6 +2273,10 @@ class TacTuDiChuyen:
         idnpc = self.moitruong.get_iddoituong(diachinpc)
         if not idnpc:
             return None
+        # Không để 2 nhân vật cùng máy phù cùng lúc (giữ chỗ chung với Hồi Thành Phù, người dùng 2026-12-03: trước chỉ Hồi Thành Phù /
+        # Tín Vật / Hồi Môn Phái / Xa Phu có giữ chỗ, phù NPC thì cả đội cùng biến mất 1 lúc). Chưa tới lượt thì đứng cạnh NPC chờ
+        if not self.action_thugiuhoithanh(f"phù {tennpc}"):
+            return None
         self._thoidiemphutoibandogannhat = time.time()
         hex_id = hex(idnpc).replace("0x", "")
         self.moitruong.action_ngatdichuyen()
@@ -2217,6 +2357,10 @@ class TacTuDiChuyen:
             return None
         lenhs = [l for l in moitruong.get_lenhcuasotuychons() if l.strip() and l.upper() != "CLOSE"]
         moitruong._inlog(f"{nhanlog} Menu {tennpc}: {noidung[:80]!r} {lenhs}")
+        # Giữ chỗ chung với Hồi Thành Phù (người dùng 2026-12-03): cả đội đứng quanh NPC đưa sang bản đồ không cùng biến mất 1 lúc.
+        # Chưa tới lượt thì để menu mở, lượt sau chọn
+        if lenhs and not self.action_thugiuhoithanh(f"nói chuyện {tennpc}"):
+            return None
         if lenhs:
             print(f"{nhanlog} => nói chuyện {tennpc} sang {laytenbando(idke)}: {lenhs[0]}")
             moitruong.action_ngatdichuyen()
@@ -2372,6 +2516,17 @@ class TacTuDiChuyen:
             "lechngang": ngaunhien.uniform(*LECHNGANGTHEOSAUTUNHIEN),
             # Đánh / buff xong nán lại bấy nhiêu giây khi người được theo sau đứng yên (action_tudongtheosau)
             "nanlai": ngaunhien.uniform(*THOIGIANNANLAITHEOSAUTUNHIEN),
+            # Thêm 2026-12-03 (rút SAU các giá trị cũ để chúng không đổi): hệ số trễ buff / giải / hồi máu (_aptrephanungbuff) và trễ
+            # đổi theo mục tiêu tập hỏa (_timkiemmuctieu); dùng cả khi không bật Theo sau tự nhiên
+            "hesotrebuff": ngaunhien.uniform(*HESOTREPHANUNGBUFFTUNHIEN),
+            "tretaphoa": ngaunhien.uniform(*TRETAPHOATUNHIEN),
+            # Thêm 2026-12-03 đợt 2: trễ chọn con mới sau khi mục tiêu chết (_timkiemmuctieu), số ô đứng gần hơn tầm xa khi đánh quái
+            # (_action_xulyuutiensudungkynang), hệ số lì đổi mục tiêu (_is_uutienhon)
+            "trechonmoi": ngaunhien.uniform(*TRECHONMUCTIEUMOITUNHIEN),
+            "luitamxa": ngaunhien.uniform(*LUITAMXATUNHIEN),
+            "hesoli": ngaunhien.uniform(*HESOLIDOIMUCTIEUTUNHIEN),
+            # Hệ số nhân thời gian chọn lại chỗ đứng khi theo sau (_capnhatchodungtheosautunhien)
+            "hesodoicho": ngaunhien.uniform(*HESODOICHOTHEOSAUTUNHIEN),
         }
         self._tinhcachtheosau = (idnguoichoi, tinhcach)
         return tinhcach
@@ -2413,7 +2568,8 @@ class TacTuDiChuyen:
         self._lechchodungtheosau = (random.uniform(-0.35, 0.35), random.uniform(0.85, 1.15),
                                     random.uniform(-LECHDIEMTHEOSAUTUNHIEN, LECHDIEMTHEOSAUTUNHIEN),
                                     random.uniform(-LECHDIEMTHEOSAUTUNHIEN, LECHDIEMTHEOSAUTUNHIEN))
-        self._thoidiemdoichotheosau = now + random.uniform(*THOIGIANDOICHOTHEOSAUTUNHIEN)
+        # Tính cách "hesodoicho" (người dùng 2026-12-03): có bot hay xê dịch, có bot đứng lì một chỗ
+        self._thoidiemdoichotheosau = now + random.uniform(*THOIGIANDOICHOTHEOSAUTUNHIEN) * self._laytinhcachtheosau()["hesodoicho"]
 
     @staticmethod
     def _tinhtoanbankinhchodungtheosau(khoangcachtoidatheosau):

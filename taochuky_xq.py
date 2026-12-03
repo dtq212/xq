@@ -47,6 +47,9 @@ MUCTIEU = [
     ("HAMXOAHIEUUNG", 0x219E0, "ma", "thiscall (ecx = đối tượng, 1 tham số = thứ tự ô, ret 4): xoá 1 ô hiệu ứng, dồn các ô sau lên, giảm số lượng +0x2EE8"),
     ("VA_THEMHIEUUNGGOI", 0x531E, "ma", "gói nhiều hiệu ứng, chưa có thì thêm: cmp ecx,0x14; je thoát hàm (9 byte), ebx = đối tượng, edi = vị trí hiệu ứng, bỏ qua -> +0xB3 (xq+0x53D1)"),
     ("VA_THEMHIEUUNGMINH1", 0x4E73, "ma", "thêm hiệu ứng của mình: cmp eax,0x14; je (9 byte), ecx = mình, esi = vị trí hiệu ứng, bỏ qua = đích je"),
+    ("VA_BANGMAHIEUUNGDAYGOI", 0x5134, "ma", "bảng mã hiệu ứng 50 ô hết ô trống (gói nhiều hiệu ứng): jmp rel32 5 byte, edi = ô, ebp = mã, ô trống -> +5"),
+    ("VA_BANGMAHIEUUNGDAYMINH1", 0x4CB2, "ma", "như trên, hiệu ứng của mình: esi = ô, edi = mã, ebx = 0"),
+    ("VA_BANGMAHIEUUNGDAYMINH2", 0x7347, "ma", "như trên, hiệu ứng của mình (bản 2)"),
     ("VA_THEMHIEUUNGMINH2", 0x751F, "ma", "thêm hiệu ứng của mình (bản 2): cmp [ecx+0x2EE8],0x14; je (13 byte), ecx = mình, esi = vị trí hiệu ứng, bỏ qua = đích je"),
     ("HAMNHACNEN", 0x940F0, "ma", "cdecl (cờ 1 byte): 0 dừng nhạc nền, 1 phát nhạc bản đồ hiện tại nếu cờ nhạc [TG + TG_CAIDATTROCHOI] + 0x1EC > 0"),
     # Chỗ vá mã

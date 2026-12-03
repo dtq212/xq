@@ -353,7 +353,7 @@ class TacTuVatPham:
         return muc
 
     def _laydobenphapbaotui(self, vitri, iddoituong, ten):
-        # Độ bền món trong túi ở ô vitri: (bền, tối đa), None = món không có độ bền (vd Thượng Phương Bảo Kiếm), False = chưa đọc được.
+        # Độ bền món trong túi ở ô vitri: (bền, tối đa), None = món không có độ bền (vd Thượng Phương Hàm Ngư), False = chưa đọc được.
         # Mỗi món desc 1 lần (chờ tối đa 1s), lưu theo id; desc không ra thì THOIGIANTHULAIDOBENPHAPBAOTUI giây sau mới thử lại
         daluu = self._dobenphapbaotui_map.get(iddoituong)
         if daluu and (daluu[1] is not False or time.time() - daluu[0] < THOIGIANTHULAIDOBENPHAPBAOTUI):
@@ -687,13 +687,13 @@ class TacTuVatPham:
                                                         and self.moitruong.get_is_khoavankhitrieuhoibaothu()):
                 is_dangchodoiphapbao = True
 
-            # Đang làm Sư Gia (trưởng nhóm lẫn thành viên): luôn đeo Thượng Phương Bảo Kiếm, không đổi theo sinh lực / xoay Trảo /
+            # Đang làm Sư Gia (trưởng nhóm lẫn thành viên): luôn đeo Thượng Phương Hàm Ngư, không đổi theo sinh lực / xoay Trảo /
             # tháo khi máu thấp (người dùng dặn 2026-11-27). Túi không có Kiếm thì để các kiểu đổi bên dưới chạy như thường.
             # Xong Sư Gia thì đổi theo sinh lực đưa về món cũ (nếu bật tuỳ chọn đó)
-            if self.get_is_dangsugia() and not is_dangchodoiphapbao and (tenphapbaohientai == THUONGPHUONGBAOKIEM or co(THUONGPHUONGBAOKIEM)):
-                if tenphapbaohientai != THUONGPHUONGBAOKIEM and self.action_sudungvatphamhanhtrang(THUONGPHUONGBAOKIEM, delay = 0.):
+            if self.get_is_dangsugia() and not is_dangchodoiphapbao and (tenphapbaohientai == THUONGPHUONGHAMNGU or co(THUONGPHUONGHAMNGU)):
+                if tenphapbaohientai != THUONGPHUONGHAMNGU and self.action_sudungvatphamhanhtrang(THUONGPHUONGHAMNGU, delay = 0.):
                     self._thoidiemhoandoiphapbao = time.time()
-                    self.moitruong._inlog(f"[PHÁP BẢO] Sư Gia: đổi {tenphapbaohientai or '(không)'} -> {THUONGPHUONGBAOKIEM}")
+                    self.moitruong._inlog(f"[PHÁP BẢO] Sư Gia: đổi {tenphapbaohientai or '(không)'} -> {THUONGPHUONGHAMNGU}")
                 self._tenphapbaocu = None
                 is_dangchodoiphapbao = True
 
@@ -703,20 +703,20 @@ class TacTuVatPham:
             # Dã Tính Cuồng Lực - "Trạng thái Cuồng Bạo không thể đổi trang bị" (người dùng báo 2026-11-12), chuột phải thì đổi được.
             # Mức cao / vừa: món cần đeo không có trong túi thì giữ nguyên.
             # Mức thấp (người dùng dặn 2026-11-12):
-            # - Không Dã Tính Cuồng Lực: đang đeo Thượng Phương Bảo Kiếm / món có "Cuốc" / "Liềm" / không đeo gì thì giữ nguyên,
+            # - Không Dã Tính Cuồng Lực: đang đeo Thượng Phương Hàm Ngư / món có "Cuốc" / "Liềm" / không đeo gì thì giữ nguyên,
             #   món khác thì tháo ("remove 7"); túi đầy không tháo được thì để cách cũ bên dưới (đổi Kiếm / cảnh báo)
-            # - Đào Hoa Nguyên đang Dã Tính Cuồng Lực: máy chủ không cho tháo đồ => phải đổi sang Thượng Phương Bảo Kiếm; không có
+            # - Đào Hoa Nguyên đang Dã Tính Cuồng Lực: máy chủ không cho tháo đồ => phải đổi sang Thượng Phương Hàm Ngư; không có
             #   Kiếm thì để cách cũ cảnh báo. Đọc hiệu ứng lỗi thì coi như đang Dã Tính (đổi Kiếm chứ không tháo).
             #   Phái khác không bao giờ đổi sang Kiếm, chỉ tháo (người dùng dặn 2026-11-13)
             # Đang đeo Cuốc / Liềm (khai khoáng / hái dược) mà máu chưa xuống mức thấp thì không đụng tới
             # Chạy ở mọi bản đồ, cả thành / quốc gia không PK (người dùng dặn 2026-11-12: làm Sư Môn ở Tề Quốc máu < 50% mà không đổi)
             is_vuadoiphapbao = is_dangchodoiphapbao
             is_daralenhdoi = False
-            # Phó bản Đoạt Bảo Mã Tặc chết không hỏng pháp bảo: máu thấp không tháo / không đổi Thượng Phương Bảo Kiếm (người dùng dặn 2026-11-25)
+            # Phó bản Đoạt Bảo Mã Tặc chết không hỏng pháp bảo: máu thấp không tháo / không đổi Thượng Phương Hàm Ngư (người dùng dặn 2026-11-25)
             is_khongbaovephapbao = self.get_is_trongphobanmatac()
 
             def is_daohoadatinh():
-                # Chỉ Đào Hoa Nguyên đang Dã Tính Cuồng Lực (không tháo đồ được) mới đổi sang Thượng Phương Bảo Kiếm khi máu thấp
+                # Chỉ Đào Hoa Nguyên đang Dã Tính Cuồng Lực (không tháo đồ được) mới đổi sang Thượng Phương Hàm Ngư khi máu thấp
                 return tenmonphai == "daohoanguyen" and self.moitruong.get_is_cohieuungs((HIEUUNGKYNANG_DATINCUONGLUC,), macdinh = True, is_hieuungcoloi = 1)
 
             mucphapbaos = self._laybophapbaotheomau(tenmonphai)
@@ -846,7 +846,7 @@ class TacTuVatPham:
                     break
                 else:
                     # Không có pháp bảo không hư hỏng: tháo thẳng pháp bảo đang đeo ("remove 7").
-                    # Thượng Phương Bảo Kiếm chỉ cần cho Đào Hoa đang Dã Tính Cường Lực / Kim Cường (không tháo đồ được)
+                    # Thượng Phương Hàm Ngư chỉ cần cho Đào Hoa đang Dã Tính Cường Lực / Kim Cường (không tháo đồ được)
                     if tenphapbaohientai and self._thaophapbao(tenphapbaohientai, phantramsinhlucconlai):
                         pass
                     # Máu thấp mà không đổi / tháo được pháp bảo (túi đầy): nhắc 60s một lần, Telegram 30 phút một lần
@@ -1986,7 +1986,23 @@ class TacTuVatPham:
     def _layluatvatpham(self, ten, vitri):
         # Luật túi đồ đầu tiên khớp món ở ô vitri (dict), None / "chuabiet" như luattuido_xq.timluat
         return timluat(self._chuanhoatenvatpham(ten), lambda: self._laymotaluat(ten, vitri), tennhanvat = self._tennhanvatluattuido(),
-                       laymau = lambda: self._laymautenluat(ten, vitri), viecs = self._viecluattuido())
+                       laymau = lambda: self._laymautenluat(ten, vitri), viecs = self._viecluattuido(),
+                       layhong = lambda: self._is_hongluat(ten, vitri))
+
+    def _is_hongluat(self, ten, vitri):
+        # Điều kiện Hỏng của luật túi đồ (luattuido_xq.DIEUKIENHONG): món ở ô vitri độ bền 0/x. True / False / None chưa đọc được.
+        # Dùng bộ đệm độ bền theo id món (_laydobenphapbaotui): nằm trong túi thì không mòn nên số còn bền giữ luôn; số 0 thì sau
+        # THOIGIANDOCLAIDOBENHONG giây đọc lại (sửa đồ hồi độ bền) để khỏi vứt / bán món vừa sửa
+        iddoituong = self.moitruong.get_iddoituongvatphamhanhtrang(vitri)
+        if not iddoituong:
+            return None
+        daluu = self._dobenphapbaotui_map.get(iddoituong)
+        if daluu and daluu[1] and daluu[1][0] <= 0 and time.time() - daluu[0] > THOIGIANDOCLAIDOBENHONG:
+            self._dobenphapbaotui_map.pop(iddoituong, None)
+        doben = self._laydobenphapbaotui(vitri, iddoituong, ten)
+        if doben is False:
+            return None
+        return bool(doben) and doben[1] > 0 and doben[0] <= 0
 
     def _viecluattuido(self):
         # Việc đang làm cho điều kiện "khi" của luật túi đồ (luattuido_xq.TENVIECLUAT)
@@ -2593,7 +2609,7 @@ class TacTuVatPham:
     def _khoasapxepvatpham(self, ten):
         # Thứ tự khi sắp xếp hành trang (tên đã có trong _loaivatpham_map): nhóm 0 đồ khác, 1 đồ ［Có thể sử dụng］, 2 thuốc;
         # trong nhóm theo loại (Vũ Khí, Nón, Tinh luyện...) rồi tên, món không ghi loại (nguyên liệu...) để sau.
-        # Đồ người chơi hay dùng (DAUTUI1SAPXEPs: Thiên Lý Hữu Tình, Cao Bộc Tạc Đạn) xếp đầu nhóm 0 theo thứ tự trong bộ đó
+        # Đồ người chơi hay dùng (DAUTUI1SAPXEPs: Thiên Lý Hữu Tình, Cao Bộc Tạc Đạn, Phi Hành Phù...) xếp đầu nhóm 0 theo thứ tự trong bộ đó
         # => luôn nằm các ô đầu hành trang 1, dù là đồ ［Có thể sử dụng］
         # Trong nhóm 1, món có mô tả gần giống nhau ("Trong 1 giờ gia tăng ...", "Lập tức hồi phục ...") nằm cạnh nhau: xếp theo
         # dòng mô tả đầu (_khoamotavatpham) trước tên

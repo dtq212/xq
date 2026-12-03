@@ -122,8 +122,9 @@ THOIGIANXAPHUNIETBAN = 90.
 # như có tính tiền: giữ kiểm tra; vẫn rẻ hơn hẳn Hồi Thành Phù 1.500 và Dịch Trạm)
 GIAPHUTANTHUTIENCO = 500
 # Đích cách chừng này cổng chạy bộ trở xuống thì chạy bộ luôn, không Hồi Thành Phù / Tín Vật về rồi phù lại (người dùng 16/11: Săn Tinh
-# Anh từ Bà Dương Hồ sang Vu Sơn 1 cổng mà Hồi Thành Phù về Tân Thủ Thôn rồi phù). Về Tân Thủ Thôn vẫn không bao giờ chạy bộ
-SOCONGCHAYBOLUON = 2
+# Anh từ Bà Dương Hồ sang Vu Sơn 1 cổng mà Hồi Thành Phù về Tân Thủ Thôn rồi phù). Về Tân Thủ Thôn vẫn không bao giờ chạy bộ.
+# 02/12 hạ 2 -> 1 (người dùng dặn): Thuý Hoa Sơn → Thủ Dương Sơn → Chu Quốc 2 cổng mà chạy bộ, nên Hồi Môn Phái rồi phù
+SOCONGCHAYBOLUON = 1
 CAPTINHTIENPHUTANTHUTIENCO = 50
 # Mua đồ luôn chừa lại bấy nhiêu ngân lượng (đủ Hồi Thành Phù về rồi phù đi)
 NGANLUONGGIULAI = GIAHOITHANHPHU + GIAPHUTANTHUTIENCO
@@ -168,10 +169,11 @@ HUYNHQUANGTHACH = "Huỳnh Quang Thạch"
 CAPCUUDON = "Cấp Cứu Đơn"
 HOATTAMDON = "Hoạt Tâm Đơn"
 THIENLYHUUTINH = "Thiên Lý Hữu Tình"
-# Vật phẩm người chơi hay dùng: sắp xếp hành trang luôn đặt đầu hành trang 1 theo đúng thứ tự này (người dùng 2026-11-22 thêm Cao Bộc Tạc Đạn)
-DAUTUI1SAPXEPs = (THIENLYHUUTINH, CAOBOCTACDAN)
+# Vật phẩm người chơi hay dùng: sắp xếp hành trang luôn đặt đầu hành trang 1 theo đúng thứ tự này (người dùng 2026-11-22 thêm Cao Bộc Tạc Đạn,
+# 2026-12-03 thêm Phi Hành Phù, Tái Tạo Hoàn, Hỷ Đường, Đại Huyết Thạch, Đại Pháp Lực Thạch)
 DAIHUYETTHACH = "Đại Huyết Thạch"
 DAIPHAPLUCTHACH = "Đại Pháp Lực Thạch"
+DAUTUI1SAPXEPs = (THIENLYHUUTINH, CAOBOCTACDAN, PHIHANHPHU, TAITAOHOAN, HYDUONG, DAIHUYETTHACH, DAIPHAPLUCTHACH)
 THOHANHCHAU = "Thổ Hành Châu"
 TRANKY = "Trận Kì"
 DAUNANH = "Đậu Nành"
@@ -405,6 +407,14 @@ THOIGIANCHONHATDOTOIDA = 6.
 # Mục tiêu mới nhìn thấy phải chờ ngần này giây mới được chọn tấn công; mất dấu quá THOIGIANMATDAUMUCTIEU thì thấy lại tính là mới
 THOIGIANCHOCHONMUCTIEUMOI = 1.
 THOIGIANMATDAUMUCTIEU = 3.
+# Trễ phản ứng kỹ năng buff / giải / hồi máu / hồi sinh (TacTu._aptrephanungbuff): nhận biết nhu cầu ngay, nhu cầu có liên tục
+# ngần này giây mới dùng (người dùng 2026-12-03: vừa bị debuff đã Tẩy Trần / Định Tâm Quyết ngay => lộ bot).
+# Không xét tới quá THOIGIANMATDAUNHUCAUBUFF giây (đang làm việc khác) thì lần thấy lại tính là mới
+THOIGIANTREPHANUNGBUFF = 1.5
+THOIGIANMATDAUNHUCAUBUFF = 3.
+# Người chơi vừa hết ẩn thân: coi như vừa vào tầm nhìn, chờ ngần này giây mới được chọn làm mục tiêu (cả mục tiêu đánh lẫn
+# mục tiêu buff/ném chiêu môn phái), bằng mức chờ người chơi mới xuất hiện
+THOIGIANCHOSAUHETANTHAN = 1.5
 # Luồng tìm mục tiêu (lặp ~0.15s) thấy quái đánh được đang chờ THOIGIANCHOCHONMUCTIEUMOI trong ngần này giây gần đây thì không Đi dạo
 THOIGIANGIUCHOMUCTIEUMOI = 0.5
 
@@ -412,15 +422,21 @@ THOIGIANGIUCHOMUCTIEUMOI = 0.5
 THOIGIANTAMNGUNGANTHAN = 600.
 # Tên GM / ADMIN (hay đi kiểm tra: "2D" bị phát hiện 14-17/11): thấy trên màn hình là ngưng cả máy ở mọi nơi TRỪ khu an toàn
 # KHUVUCANTOAN_MAP: khu thành 7 nước / Lạc Ấp / làng Tân Thủ Thôn, khu nhà môn phái (luôn là ngoại lệ, 30/11 bỏ ngoại lệ cả bản đồ Tân Thủ
-# Thôn / Chu Quốc; không cần bật lộ trình điểm đánh), ẩn thân hay không, bật PK cũng vậy (người dùng 2026-11-29; bỏ ngoại lệ bật PK 2026-11-18).
-# Ô "Ngưng khi gặp GM" tắt thì nhân vật đó không ngưng. So sau khi bỏ dấu, bỏ khoảng trắng, chữ thường: "Chiến Quốc 2D" = "ChienQuoc2D".
+# Thôn / Chu Quốc; không cần bật lộ trình điểm đánh), ẩn thân hay không (người dùng 2026-11-29).
+# Làm gì khi gặp GM theo ô "Khi gặp GM" (CHIENLUOCGM_MAP); đang bật PK thì theo ô riêng "Khi bật PK" dòng GM (người dùng 2026-12-03). So sau khi bỏ dấu, bỏ khoảng trắng, chữ thường: "Chiến Quốc 2D" = "ChienQuoc2D".
 # Khớp nguyên tên, "Sứ Giả 2D" không tính
 TENGMs = ("2D", "ChienQuoc2D", "Assmin", "Assmin2D", "Amin2D")
+# GM thường ẩn thân + mặc ngoại trang 10001 (đồ Vô Môn Phái, +0x1174). Từ 2026-12-02 người ẩn thân chỉ tính là GM khi mặc ngoại trang này;
+# ẩn thân khác (người chơi dùng chiêu ẩn thân) coi như người lạ thường, theo chiến lược người lạ (người dùng: không đánh đồng ẩn thân với GM)
+NGOAITRANGGMs = (10001,)
 # Thấy người lạ (ngoài danh sách tổ đội) ở map train thì ngưng ngắn hơn (giây); mặc định của ô "Tạm ngưng (giây)" tab Khác
 THOIGIANTAMNGUNGNGUOILA = 60.
 # Chiến lược "Tấn công tối giản": đánh tối giản tới khi người lạ khuất quá bấy nhiêu giây; mặc định của ô "Tối giản (giây)" tab Khác,
 # tách khỏi ô "Tạm ngưng" (người dùng 2026-12-01: tạm ngưng 60s, tối giản chỉ cần 5s)
 THOIGIANTOIGIANNGUOILA = 5.
+# Tối giản do GM (ô "Khi gặp GM" = Tấn công tối giản): kéo dài gấp bấy nhiêu lần ô "Tối giản" tính từ lần cuối thấy, giống tạm ngưng GM
+# 600s = 10 x ô Tạm ngưng 60s (người dùng 2026-12-01; trước đó dùng luôn 600s nên ô Tối giản 5s mà GM khuất vẫn tối giản 10 phút)
+HESOTOIGIANGM = 10.
 # Chiến lược khi gặp người lạ ở map train (ô chọn tab Khác, theo từng nhân vật; người dùng 2026-11-26: thay ô bật/tắt tạm ngưng cũ).
 # Áp dụng mọi nơi, có đi lộ trình điểm đánh hay không (người dùng 2026-12-01; trước đó chỉ khi đi lộ trình); trong phó bản chỉ "toigian"
 # xét người lạ. Ẩn thân (ADMIN) thì luôn ngưng cả máy, không theo chiến lược này.
@@ -441,6 +457,20 @@ CHIENLUOCNGUOILA_MAP = {
     "Tạm ngưng cả máy (cùng bản đồ)": CHIENLUOCNGUOILA_TATCA,
     "Chỉ tạm ngưng nhân vật thấy": CHIENLUOCNGUOILA_MOT,
     "Tránh xa người lạ, đánh tiếp": CHIENLUOCNGUOILA_TRANH,
+    "Tấn công tối giản": CHIENLUOCNGUOILA_TOIGIAN,
+    "Chỉ cảnh báo": CHIENLUOCNGUOILA_CANHBAO,
+    "Bỏ qua": CHIENLUOCNGUOILA_BOQUA,
+}
+# Khi gặp GM (tên TENGMs / ẩn thân + NGOAITRANGGMs), ô "Khi gặp GM" tab Khác thay ô tích "Ngưng khi gặp GM" (người dùng 2026-12-02).
+# Đang bật PK dùng ô riêng "Khi bật PK" dòng GM cùng các lựa chọn này (_chienluocgmpk, người dùng 2026-12-03 tách hẳn 2 trường hợp).
+# Nhân vật thấy GM luôn công bố cho acc khác, mỗi acc xử lý theo ô của chính nó:
+#   tatca: ngưng THOIGIANTAMNGUNGANTHAN, ngưng theo acc khác thấy, chặn tự đăng nhập cả máy (ô tích cũ bật)
+#   mot: chỉ nhân vật tự thấy ngưng (riêng, không chặn đăng nhập acc khác); acc khác thấy thì kệ
+#   toigian: không ngưng, Tấn công tối giản HESOTOIGIANGM x ô "Tối giản", báo, vẫn chặn tự đăng nhập cả máy (ô tích cũ tắt)
+#   canhbao: không ngưng, chỉ báo, vẫn chặn tự đăng nhập cả máy · boqua: không làm gì
+CHIENLUOCGM_MAP = {
+    "Tạm ngưng cả máy": CHIENLUOCNGUOILA_TATCA,
+    "Chỉ tạm ngưng nhân vật thấy": CHIENLUOCNGUOILA_MOT,
     "Tấn công tối giản": CHIENLUOCNGUOILA_TOIGIAN,
     "Chỉ cảnh báo": CHIENLUOCNGUOILA_CANHBAO,
     "Bỏ qua": CHIENLUOCNGUOILA_BOQUA,
@@ -497,6 +527,12 @@ THOIGIANVANGLAINGHISAUNHUONG = 20.
 # hiệu ứng (xq+0x5321 gói nhiều hiệu ứng: thoát luôn, bỏ phần còn lại; xq+0x4E73 / xq+0x751F của mình) bỏ hiệu ứng mới => máy chủ
 # có mà client không biết, kể cả khi sau đó các ô khác hết hạn (log 364 2026-11-29: client còn 2 ô, dùng thuốc mãi không hiện)
 SOLUONGHIEUUNGNHANVATTOIDA = 20
+# Bảng mã hiệu ứng toàn cục của client (DC.BANGHIEUUNG, ô -> mã; ô hiệu ứng của đối tượng chỉ lưu số ô): 50 ô, cấp dần mỗi khi gặp
+# mã mới, client KHÔNG bao giờ trả ô (chỉ xoá lúc khởi tạo xq+0x8CDE4). Đủ 50 mã khác nhau từng gặp (phó bản đông người/quái) thì gói
+# hiệu ứng có mã mới bị bỏ CẢ PHẦN CÒN LẠI ("无法载入更多状态图标") => buff của mình mất icon dù máy chủ vẫn giữ, "Làm mới toạ độ" làm
+# máy chủ gửi lại cả bảng nên càng mất (đo 2026-12-01 Phá Thiên, 6 client: bảng 50/50 mà chỉ ~22 ô còn đối tượng dùng).
+# Sửa bằng action_thietlaphookthuhoimahieuung
+SOOBANGMAHIEUUNG = 50
 # Luật "Chưa có hiệu ứng X": dùng chừng này lần trong chừng này giây mà hiệu ứng vẫn không hiện thì thôi dùng món đó chừng này giây
 # (thường hiệu ứng hiện < 0,5s sau khi dùng; giãn cách luật 2,5s => 3 lần ~7,5s)
 SOLANDUNGKHONGHIEUUNG = 3
@@ -1000,11 +1036,88 @@ THOIGIANLAMMOINGUYENKHIQUYNGUYEN = 600
 # Sau mỗi lần gửi Nguyên Khí Quy Nguyên, chừng này giây mới được làm mới lần nữa (chờ tin; lỡ không bắt được tin thì không bấm qua lại)
 THOIGIANCHOTINLAMMOINGUYENKHIQUYNGUYEN = 30.
 VIRIKYNANG_HOTHEKIMCANG = 3173
+# Tấn công tối giản: chiêu mỗi phái được phép dùng, người dùng tích chọn ở tab Chiến đấu (nút "Chọn chiêu", người dùng 2026-12-03),
+# lưu _internal/tancongtoigian.json {"<phái>": [vị trí kỹ năng...]} chung mọi nhân vật; phái chưa có trong file thì lấy cột mặc định.
+# Ô tích chỉ cho PHÉP dùng; dùng lúc nào vẫn theo điều kiện danh sách ưu tiên của phái (Thốn Kình chỉ khi mục tiêu chưa dính Trọng
+# Thương...). Phần tử: (vị trí, tên, mặc định, ghi chú). Ghi chú "lộ" = hoạt ảnh dễ nhìn ra là bot. "kill" / tiếp cận luôn giữ
+KYNANGTANCONGTOIGIAN_DANHSACH = {
+    "daohoanguyen": (
+        (VITRIKYNANG_LACKICH, "Lạc Kích", True, "hoạt ảnh như đánh thường"),
+        (VITRIKYNANG_THONKINH, "Thốn Kình", True, "chỉ khi mục tiêu chưa dính Trọng Thương"),
+        (VITRIKYNANG_NHATQUYENBATSON, "Nhất Quyền", False, ""),
+        (VITRIKYNANG_BADONGQUYEN, "Ba Động Quyền", False, ""),
+        (VITRIKYNANG_PHANTOA, "Phản Tỏa", False, ""),
+        (VITRIKYNANG_PHONGMAQUYET, "Phong Ma Quyết", False, "người chơi cầm đao / kiếm"),
+        (VITRIKYNANG_KHONGTHUNHAPBACHNHAN, "Không Thủ Nhập Bạch Nhẫn", False, "người chơi"),
+        (VITRIKYNANG_METUNGQUYEN, "Mê Tung Quyền", False, "người chơi"),
+        (VITRIKYNANG_DAOHOALACANH, "Đào Hoa Lạc Ảnh", False, "lộ: trận dưới đất"),
+        (VITRIKYNANG_DAIHAIVOLUONG, "Đại Hải Vô Lượng", False, "lộ: đánh vùng"),
+        (VITRIKYNANG_TRANCOTHANUY, "Trấn Cổ Thần Uy", False, "buff"),
+        (VITRIKYNANG_KIMTRUNGCHAO, "Kim Chung Tráo", False, "buff"),
+        (VIRIKYNANG_HOTHEKIMCANG, "Hộ Thể Kim Cang", False, "buff bản thân / đồng đội"),
+    ),
+    "maoson": (
+        (VITRIKYNANG_LUUHUYETTHUAT, "Lưu Huyết Thuật", True, "buff"),
+        (VITRIKYNANG_TETHANTUONG, "Tế Thần Tướng", True, "buff"),
+        (VITRIKYNANG_MENHTE, "Mệnh Tế", True, "buff"),
+        (VITRIKYNANG_HUYETTE, "Huyết Tế", True, "buff"),
+        (VITRIKYNANG_HUYETMACHU, "Huyết Ma Chú", True, "buff"),
+        (VITRIKYNANG_THANTUEPHAPCHU, "Thần Tuệ Pháp Chú", True, "buff"),
+        (VITRIKYNANG_DITINHDAIPHAP, "Di Tinh Đại Pháp", True, "hồi nội lực đệ"),
+        (VITRIKYNANG_TRIEUHOICUONGTHI, "Triệu Hồi Cương Thi", True, "gọi đệ"),
+        (VITRIKYNANG_TRIEUHOITHIENBINH, "Triệu Hồi Thiên Binh", True, "gọi đệ"),
+        (VITRIKYNANG_TRIEUHOIQUYTOT, "Triệu Hồi Quỷ Tốt", True, "gọi đệ"),
+        (VITRIKYNANG_THUCCOT, "Thực Cốt", True, "debuff"),
+        (VITRIKYNANG_THUCGIAP, "Thực Giáp", True, "debuff"),
+        (VITRIKYNANG_THUCTAM, "Thực Tâm", True, "debuff"),
+        (VITRIKYNANG_AMMANHAPTHE, "Ám Ma Nhập Thể", True, "debuff"),
+        # Người dùng 2026-12-03: thêm vào danh sách tuỳ chọn, mặc định tắt. Tích thì gồm cả bước chạy vào giữa cụm quái gắn với chiêu.
+        # Chiêu vận khí nên người dùng thấy khá dễ chấp nhận, không ghi "lộ"
+        (VITRIKYNANG_LOIDONGCUUTHIEN, "Lôi Động Cửu Thiên", False, "vận khí 6s đánh vùng, chạy vào giữa cụm"),
+    ),
+    "vanmongcoc": (
+        (VITRIKYNANG_NGANCHAMDOACH, "Ngân Châm Độ Ách", True, "buff"),
+        (VITRIKYNANG_KIMCHAMDOACH, "Kim Châm Độ Ách", True, "buff"),
+        (VITRIKYNANG_CUONGTHETHUAT, "Cường Thể Thuật", True, "buff"),
+        (VITRIKYNANG_LINHKHIHOTHE, "Linh Khí Hộ Thể", True, "buff"),
+        (VITRIKYNANG_TAYTRANQUYET, "Tẩy Trần Quyết", True, "giải"),
+        (VITRIKYNANG_SOTRI, "Sơ Trị", True, "hồi máu"),
+        (VITRIKYNANG_CAMLOTRI, "Cam Lộ Trị", True, "hồi máu"),
+        (VITRIKYNANG_KHIETVANQUYET, "Khiết Vân Quyết", True, "hồi máu vùng"),
+        (VITRIKYNANG_CAITUHOANSINH, "Cải Tử Hoàn Sinh", True, "hồi sinh"),
+        (VITRIKYNANG_RAIDAUTHANHBINH, "Rải Đậu Thành Binh", True, "gọi đệ"),
+        # Người dùng 2026-12-03: thêm vào danh sách tuỳ chọn, mặc định tắt. Cần Trận Kì trong túi, nội lực > 25% như khi đánh thường
+        (VITRIKYNANG_KYMONTRAN, "Kỳ Môn Trận", False, "trận dưới đất 3x3"),
+        (VITRIKYNANG_DONGIAPTRAN, "Độn Giáp Trận", False, "trận dưới đất 5x5"),
+    ),
+    # Thục Sơn cầm Kiếm (khoá riêng "thucsonkiem", người dùng 2026-12-03); Thục Sơn Đao không có trong bảng => không đánh.
+    # Mặc định chỉ chiêu giải / bảo mệnh / buff / hồi máu, chiêu đánh để người dùng tự tích. Chạy tới tầm xa để đánh vẫn giữ
+    "thucsonkiem": (
+        (VITRIKYNANG_NGUKIEMTHUAT, "Ngự Kiếm Thuật", False, ""),
+        (VITRIKYNANG_TIENNHANCHILO, "Tiên Nhân Chỉ Lộ", False, ""),
+        (VITRIKYNANG_NGUKIEMPHITIEN, "Ngự Kiếm Phi Tiên", False, "lộ: đánh vùng, chạy vào giữa cụm"),
+        (VITRIKYNANG_PHAKHONGKICH, "Phá Không Kích", False, "cận chiến, khi chưa dính Trọng Thương"),
+        (VITRIKYNANG_VANKIEMXUYENTAM, "Vạn Kiếm Xuyên Tâm", False, "chỉ người chơi"),
+        (VITRIKYNANG_BANGTAMTHUC, "Băng Tâm Thức", False, "chỉ người chơi"),
+        (VITRIKYNANG_VANVUTIEUDIEU, "Vân Vũ Tiêu Diêu", False, "chỉ người chơi"),
+        (VITRIKYNANG_LANGKHONGCHIHUYET, "Lăng Không Chỉ Huyệt", False, "chỉ người chơi, choáng"),
+        (VITRIKYNANG_TINHTAMQUYET, "Định Tâm Quyết", True, "giải"),
+        (VITRIKYNANG_TIENTHANVODICH, "Tiên Thân Vô Địch", True, "máu thấp"),
+        (VITRIKYNANG_BANGPHACHNGANTAM, "Băng Phách Ngân Tâm", True, "buff"),
+        (VITRIKYNANG_TIEUCHUTHIEN, "Tiểu Chu Thiên", True, "buff đồng đội"),
+        (VITRIKYNANG_TIENKHI, "Tiên Khí", True, "hồi máu"),
+    ),
+}
+TENPHAITANCONGTOIGIAN = {"daohoanguyen": "Đào Hoa Nguyên", "maoson": "Mao Sơn", "vanmongcoc": "Vân Mộng Cốc", "thucsonkiem": "Thục Sơn Kiếm"}
 # Buff không dùng khi mình đang đứng trong thành, kể cả khu con trong thành (MoiTruong.get_is_trongnoithanh) (người dùng 2026-11-30): Ngân Châm / Kim Châm
 # Độ Ách, Cường Thể Thuật, Tiểu Chu Thiên, Hộ Thể Kim Cang - cả lên bản thân lẫn đồng đội; chờ buff (toàn bang, vãng lai) trong thành cũng bỏ.
 # Thêm Trấn Cổ Thần Uy, Kim Chung Tráo (Đào Hoa, người dùng 2026-12-01)
-KYNANGKHONGBUFFTRONGTHANHs = (VITRIKYNANG_NGANCHAMDOACH, VITRIKYNANG_KIMCHAMDOACH, VITRIKYNANG_CUONGTHETHUAT, VITRIKYNANG_TIEUCHUTHIEN,
-                              VIRIKYNANG_HOTHEKIMCANG, VITRIKYNANG_TRANCOTHANUY, VITRIKYNANG_KIMTRUNGCHAO)
+# Người dùng 2026-12-03: mở lại cho buff trong thành Ngân / Kim Châm, Cường Thể Thuật, Tiểu Chu Thiên, Hộ Thể Kim Cang;
+# chỉ còn cấm Trấn Cổ Thần Uy, Kim Chung Tráo (Đào Hoa tự buff)
+KYNANGKHONGBUFFTRONGTHANHs = (VITRIKYNANG_TRANCOTHANUY, VITRIKYNANG_KIMTRUNGCHAO)
+# Có buff đồng đội nào bị cấm trong thành không (chờ buff toàn bang / vãng lai trong thành thì coi như không ai thiếu buff)
+IS_KHONGBUFFDONGDOITRONGTHANH = any(v in KYNANGKHONGBUFFTRONGTHANHs for v in (
+    VITRIKYNANG_NGANCHAMDOACH, VITRIKYNANG_KIMCHAMDOACH, VITRIKYNANG_CUONGTHETHUAT, VITRIKYNANG_TIEUCHUTHIEN, VIRIKYNANG_HOTHEKIMCANG))
 VITRIKYNANG_DATINHCUONGLUC = 3191
 
 # "kill" (bật tự động đánh thường lên mục tiêu, không phải kỹ năng) đã bật với mục tiêu này thì chừng này giây mới gửi lại cho chắc
@@ -1144,7 +1257,8 @@ HIEUUNGKYNANG_MULOA = 9024
 HIEUUNGKYNANG_THUCGIAP = 4143
 HIEUUNGKYNANG_THUCCOT = 4144
 HIEUUNGKYNANG_THUCTAM = 4145
-HIEUUNGKYNANG_AMMANHAPTHE = 4147
+# Ám Ma Nhập Thể: mã hiệu ứng 4141 (trùng mã chiêu), theo tên học qua "desc loop" trong tenhieuung.json (trước ghi nhầm 4147, 2026-12-03)
+HIEUUNGKYNANG_AMMANHAPTHE = 4141
 
 HIEUUNGKYNANG_THIEUDOT = 9026
 HIEUUNGKYNANG_CANKHONNADI = 4252
@@ -1238,7 +1352,14 @@ KYNANGBAOTHU_CAOCAPTHIEUDOT = 74233
 KYNANGBAOTHU_CAOCAPDONGBANG = 74235
 # Đọc ô kỹ năng bảo thú giang hồ của Kng (359) 30/11: ô 5 = 74138 "Đóng Băng" (bản thường, vào sau lần ép tay 07:15 có "desc pf 74138")
 KYNANGBAOTHU_DONGBANG = 74138
+# Thối Dịch Thuật: đẩy mục tiêu lùi 6 bước (người dùng 02/12; acc 354 bấm tay 21:54 "pf5 74238 135cfe#", có lẽ bản Cao Cấp, bản thường
+# chưa đo). Đẩy mục tiêu ra xa thì phá đồng đội đánh gần (Đào Hoa Nguyên) => chỉ dùng TỰ VỆ: mục tiêu là người chơi áp sát mình trong
+# KHOANGCACHTUVETHOIDICHBAOTHU ô (tầm ô vuông), mình không phải phái cận chiến, và không có đồng đội (thành viên nhóm, trừ mình) phái
+# cận chiến HOẶC chưa biết phái trong KHOANGCACHDONGDOITHOIDICHBAOTHU ô quanh mục tiêu. Ưu tiên thấp nhất, sau Trói Buộc
 KYNANGBAOTHU_THOIDICHTHUAT = 74238
+KHOANGCACHTUVETHOIDICHBAOTHU = 2.
+KHOANGCACHDONGDOITHOIDICHBAOTHU = 6.
+MONPHAICANCHIENTHOIDICHs = ("daohoanguyen",)
 KYNANGBAOTHU_PHONGMATHUAT = 74237
 
 HIEUUNGKYNANG_NGANHANHTU = 1808
@@ -1298,7 +1419,7 @@ BANDOQUAYLAI_LUCVE = -1
 # không ngọc / cánh / ngoại trang). Loại theo ô nên không cần mô tả để biết món nào được ghi
 VITRITRANGBIDOITRIEUHOIs = tuple(range(VITRITRANGBIDAUTIEN, VITRITRANGBI_PHAPBAO + 1))
 # Pháp bảo đổi sang khi máu thấp (không hư hỏng), xong đeo lại pháp bảo cũ
-PHAPBAOKHONGHUHONGs = ("Thượng Phương Bảo Kiếm", )
+PHAPBAOKHONGHUHONGs = ("Thượng Phương Hàm Ngư", )
 # Chiến Quốc Trân Bảo Khố (cửa hàng Kim Nguyên Bảo). Dò log [LỆNH GAME] 2026-11-13 (Aegis, acc 342/347/359/364 mua Rương Dự Trữ):
 #   "buyitem"                -> máy chủ mở menu hội thoại (cửa sổ tuỳ chọn) "Bạn muốn sử dụng loại tiền tệ nào để thanh toán? ...
 #                               Kim Nguyên Bảo: <ESC>R324 ... Điểm Point Auto: <ESC>B0.0", lựa chọn "buyitem paytype 1" / CLOSE
@@ -1459,6 +1580,11 @@ GIANCACHVAOCHIENTRUONG = 1.
 # không quá chừng này giây kể từ lúc thấy hộp (người dùng 2026-12-01: đi theo đội thì đủ đội mới vào, thành viên không vào trước trưởng
 # đội => thiếu người thì thà mất suất)
 CHOTOIDAHOPVAOCHIENTRUONG = 40.
+# Chiến trường chỉ mở 9h sáng tới ~3h sáng hôm sau, đóng khoảng [GIODONGCHIENTRUONG, GIOMOCHIENTRUONG) giờ máy (người dùng 2026-12-02).
+# Tới khung đóng: việc Chiến trường (theo đội) kết thúc ngay khi đang ở ngoài trận để hàng việc chạy việc khác; ô Đi chiến trường bật tay
+# thì không tới Trương Quả Lão look
+GIODONGCHIENTRUONG = 3
+GIOMOCHIENTRUONG = 9
 # Đánh hết boss chiến trường: tới toạ độ boss đã biết mà đứng chừng này giây vẫn không thấy thì coi như boss đã chết / không ở đó, sang boss kế
 CHOBOSSCHIENTRUONG = 8.
 # Vào trận rồi trưởng đội đứng chờ tập hợp: mọi thành viên đội đã vào trận và đứng trong KHOANGCACHTAPHOPCHIENTRUONG ô quanh mình mới đi
@@ -1480,7 +1606,24 @@ BOSSCUOICHIENTRUONGs = ("Liêm Pha", "Bạch Khởi")
 # Boss cuối của từng phe (Liêm Pha giữ căn cứ Triệu, Bạch Khởi căn cứ Tần): đánh boss cuối của phe KIA, không dựa vào phe đọc trên đối tượng
 # boss (phi thân tạm mất hình rồi hiện lại bằng đối tượng mới, người dùng 2026-12-01)
 BOSSCUOITHEOPHE = {PHELIEMPHA: "Liêm Pha", PHEBACHKHOI: "Bạch Khởi"}
-KHONGPHAIBOSSCHIENTRUONGs = ("Tiểu Tướng Quân", "Tiểu Tinh Quái", "Tiểu Tinh Linh", "Binh Sĩ")  # "Triệu / Tần Quốc Binh Sĩ" là lính thường (log 364 12:14)
+# Chế độ "Đánh 2 boss cuối" (người dùng 2026-12-02): đánh boss áp chót của phe kia trước rồi boss cuối. Chỗ gác lấy từ
+# bosschientruong.json (Triệu Quát (165, 131), Vương Ngật (80, 58)); tới chỗ gác CHOBOSSCHIENTRUONG giây không thấy thì coi như đã chết
+BOSSAPCHOTTHEOPHE = {PHELIEMPHA: "Triệu Quát", PHEBACHKHOI: "Vương Ngật"}
+# Đánh boss cuối mà không có người chơi cùng phe nào khác (ngoài đội / bot mình) quanh boss: đứng dịch ra phía cửa căn cứ để đỡ lộ trước
+# người chơi phe địch (đỡ bị tấn công). Boss cuối không ra được khỏi cửa, đứng sát cửa quá thì boss bị kéo về (người dùng 2026-12-02).
+# Có người chơi cùng phe khác thì đứng đánh như cũ (boss ưu tiên đánh người đứng sát nó). Điểm = 6 ô từ chỗ boss đứng theo đường đi
+# ra giữa trận (A* trên lưới 903: Liêm Pha (181, 141) -> (175, 135), Bạch Khởi (69, 51) -> (75, 54)); boss bị kéo về thì dời gần boss hơn
+DIEMDUNGCUABOSSCUOI = {"Liêm Pha": (175, 135), "Bạch Khởi": (71, 55)}
+# Boss cuối đã tới trong chừng này ô quanh điểm cửa: đánh như thường (cận chiến áp sát). Đứng cửa CHOBOSSRACUA giây boss không ra thì vào
+# đánh KEOBOSSRACUA giây để kéo boss rồi quay ra cửa
+CUABOSSCUOIGAN = 3
+CHOBOSSRACUA = 8.
+KEOBOSSRACUA = 3.
+# Xét người chơi cùng phe trong chừng này ô quanh boss cuối (hoặc quanh điểm căn cứ khi chưa thấy boss)
+KHOANGCACHNGUOICUNGPHEBOSSCUOI = 15
+# Chỉ ghi chỗ gác boss vào bosschientruong.json khi boss còn từ chừng này % máu (đầy máu = đang đứng gác, chưa đuổi ai)
+MAUDAYBOSSCHIENTRUONG = 98
+KHONGPHAIBOSSCHIENTRUONGs = ("Tiểu Tướng Quân", "Tiểu Tinh Quái", "Tiểu Tinh Linh", "Binh Sĩ", "Sĩ Binh")  # "Triệu / Tần Quốc Binh Sĩ" là lính thường (log 364 12:14)
 BANDO_COMO = 395
 
 BANDO_YENTRUONGTHANH1 = 71
@@ -1635,7 +1778,7 @@ CHISOBAOTHUVATPHAM_MAP = {
 
 DUAHAU = "Dưa hấu"
 LAOTUU = "Lão Tửu"
-THUONGPHUONGBAOKIEM = "Thượng Phương Bảo Kiếm"
+THUONGPHUONGHAMNGU = "Thượng Phương Hàm Ngư"
 CHUONGHAMTHIEN = "Chuông Hám Thiên"
 TUIPHAPBAO = "Túi Pháp Bảo"
 CHIENQUOCLENH = "Chiến Quốc Lệnh"
@@ -1643,7 +1786,7 @@ CUULONGTHANHOATRAO = "Cửu Long Thần Hỏa Trảo"
 # Đổi pháp bảo theo sinh lực (tuỳ chọn "Đổi pháp bảo theo sinh lực", tab Chiến đấu): 3 mức cao / vừa / thấp, mỗi mức là các
 # cách viết tên của cùng món (Trảo có bản "Hoả"). Khoá theo NHÓM chứ không theo từng phái (người dùng 2026-11-26: các phái
 # dùng chung nhau): Đào Hoa riêng, còn lại chia Nội công / Ngoại công (tactu_vatpham_xq._laynhomphapbaotheomau).
-# - Đào Hoa Nguyên (người dùng 2026-11-12): >= 50% Nhiếp Hồn Linh, 25-50% Cửu Long Thần Hỏa Trảo, <= 25% Thượng Phương Bảo Kiếm
+# - Đào Hoa Nguyên (người dùng 2026-11-12): >= 50% Nhiếp Hồn Linh, 25-50% Cửu Long Thần Hỏa Trảo, <= 25% Thượng Phương Hàm Ngư
 # - Nội công (Thục Sơn Kiếm 2026-11-12, Vân Mộng Cốc 2026-11-13): mức cao Chuông Hám Thiên thay Nhiếp Hồn Linh, hai mức dưới như Đào Hoa
 # - Ngoại công: như Đào Hoa (Nhiếp Hồn Linh) nhưng không có Dã Tính nên mức thấp luôn tháo
 # Mức thấp thực tế là tháo pháp bảo; món mức thấp ở bảng chỉ đeo khi Đào Hoa đang Dã Tính Cuồng Lực (không tháo được)
@@ -1652,9 +1795,9 @@ NHOMPHAPBAO_DAOHOA = "daohoanguyen"
 NHOMPHAPBAO_NOICONG = "noicong"
 NHOMPHAPBAO_NGOAICONG = "ngoaicong"
 PHAPBAOTHEOMAU_MAP = {
-    NHOMPHAPBAO_DAOHOA: ((NHIEPHONLINH, ), PHAPBAOTHEOMAU_TRAO, (THUONGPHUONGBAOKIEM, )),
-    NHOMPHAPBAO_NOICONG: ((CHUONGHAMTHIEN, ), PHAPBAOTHEOMAU_TRAO, (THUONGPHUONGBAOKIEM, )),
-    NHOMPHAPBAO_NGOAICONG: ((NHIEPHONLINH, ), PHAPBAOTHEOMAU_TRAO, (THUONGPHUONGBAOKIEM, )),
+    NHOMPHAPBAO_DAOHOA: ((NHIEPHONLINH, ), PHAPBAOTHEOMAU_TRAO, (THUONGPHUONGHAMNGU, )),
+    NHOMPHAPBAO_NOICONG: ((CHUONGHAMTHIEN, ), PHAPBAOTHEOMAU_TRAO, (THUONGPHUONGHAMNGU, )),
+    NHOMPHAPBAO_NGOAICONG: ((NHIEPHONLINH, ), PHAPBAOTHEOMAU_TRAO, (THUONGPHUONGHAMNGU, )),
 }
 # Bản "Cao Cấp" của pháp bảo trong bảng trên (vd "Chuông Hám Thiên Cao Cấp": chỉ số cao hơn nhưng đeo là mòn độ bền theo thời
 # gian). Người dùng 2026-11-26: chỉ đeo khi đang bật PK (ưu tiên hơn bản thường cùng mức); không bật PK thì đổi về bản thường.
@@ -1687,6 +1830,8 @@ NGUONGBOMMAUDATINH = 35
 THOIGIANKIEMTRADOBENPHAPBAO = 10.
 # Món trong túi desc không ra mô tả: chờ chừng này giây mới thử lại
 THOIGIANTHULAIDOBENPHAPBAOTUI = 30.
+# Điều kiện Hỏng của luật túi đồ: món đã đọc độ bền 0/x thì sau chừng này giây đọc lại trước khi tính tiếp (có thể vừa sửa)
+THOIGIANDOCLAIDOBENHONG = 20.
 # Xoay vòng Cửu Long Thần Hỏa Trảo theo khí huyết (người dùng dặn 2026-11-14). Trảo có thanh "Khí Huyết: 100 / 600" riêng
 # (hấp thụ 75% sát thương), chỉ hồi khi đang đeo:
 # - Đang đánh: Trảo đang đeo hết khí huyết (0/x) thì đeo Trảo khác trong túi còn khí huyết nhiều nhất
@@ -1703,8 +1848,10 @@ KHIHUYETTRAOTOITHIEUDEOLAI = 100
 VATPHAMDUNGUSE2s = (CUULONGTHANHOATRAO, "Cửu Long Thần Hoả Trảo", "Hoàng Sa Chi Tâm", *THUYBINHs)
 TINHNGUYENDON = "Tinh Nguyên Đơn"
 # Tự ép Tinh Nguyên Đơn vào bảo thú giang hồ tới khi bảng "Kỹ năng chiến đấu" có chừng này kỹ năng (bất kỳ, không tính kỹ năng sẵn có ô 0), mỗi lần cách THOIGIANEPTINHNGUYENDON giây
+# (mặc định; chỉnh theo nhân vật ở giao diện trong khoảng 1..SOKYNANGBAOTHUEPTINHNGUYENDONTOIDA, người dùng 2026-12-03; bảng đọc ô 1..10)
 # để đọc lại số kỹ năng; ép EPTINHNGUYENDONTOIDAKHONGTANG lần liền không tăng thì ngưng con đó (người dùng 2026-11-25)
 SOKYNANGBAOTHUEPTINHNGUYENDON = 5
+SOKYNANGBAOTHUEPTINHNGUYENDONTOIDA = 10
 THOIGIANEPTINHNGUYENDON = 3.
 EPTINHNGUYENDONTOIDAKHONGTANG = 3
 # Tinh Nguyên Đơn kỹ năng chuẩn => chừa lại, không tự ép (người dùng 2026-11-25). So không phân biệt hoa thường, gộp khoảng trắng.
@@ -1716,7 +1863,8 @@ EPTINHNGUYENDONTOIDAKHONGTANG = 3
 # Giữ cả "Giao" phòng bản khác. "Từ Năng Dao Động" đã gồm cả bản Cao Cấp
 # Người dùng 27/11: giữ thêm Thiêu Đốt (game ghi "Thêu đốt", ô kỹ năng Kng 359) và Trầm Mộng Thuật
 # Người dùng 30/11: giữ thêm Đóng Băng (gồm cả Cao Cấp Đóng Băng)
-TINHNGUYENDONGIUs = ("Từ Năng Dao Động", "Từ Năng Giao Động", "Thêu Đốt", "Thiêu Đốt", "Trầm Mộng Thuật", "Đóng Băng")
+# Người dùng 03/12: giữ thêm Ngự Mệnh Thuật (viên quý)
+TINHNGUYENDONGIUs = ("Từ Năng Dao Động", "Từ Năng Giao Động", "Thêu Đốt", "Thiêu Đốt", "Trầm Mộng Thuật", "Đóng Băng", "Ngự Mệnh Thuật")
 TINHNGUYENDONGIU_CHISO5s = ("Khí Huyết", "Ngoại Công", "Nội Công", "Ngoại Kháng", "Nội Kháng")
 # - Tên vàng (mã màu \x1bY, vd Cao Cấp Từ Năng Giao Động) không bao giờ tự ép; TINHNGUYENDONGIU_KYNANGs: tên kỹ năng ngay sau
 #   "Bao gồm kỹ năng:" (Phục Sinh tên xanh - ảnh người dùng 2026-11-25)
@@ -2125,6 +2273,9 @@ GIANCACHTHIETLAPHINHTHUCBAOTHU = 5.
 # THOIGIANCHOTRIEUHOILAIBAOTHU giây (phòng máu đọc lúc cất không đổi => không bao giờ gọi lại)
 PHANTRAMSINHLUCTHUHOIBAOTHUGIANGHO = 25.
 THOIGIANCHOTRIEUHOILAIBAOTHU = 120.
+# Chỉ tự triệu hồi bảo thú giang hồ khi đã ngưng dùng kỹ năng ít nhất chừng này giây. Triệu hồi phải vận khí, đang đánh thì giữa 2 chiêu
+# có lúc tư thế đứng im => bot gửi "pet show", chiêu kế tiếp ngắt vận khí, lặp mỗi ~1s (log 347 2026-12-02 03:03:27-03:04:05)
+GIANCACHNGUNGDANHTRIEUHOIBAOTHU = 3.
 # Bảo thú giang hồ độ trung thành dưới mức này thì không tự triệu hồi, cảnh báo + báo Telegram (người dùng 2026-11-26)
 DOTRUNGTHANHTOITHIEUTRIEUHOI = 50
 # Cho bảo thú giang hồ ăn: Lão Tửu khi nội lực <= max(NOILUCBAOTHUCHOANLAOTUU, PHANTRAMNOILUCBAOTHUCHOANLAOTUU % tối đa), Dưa hấu khi
@@ -2403,6 +2554,11 @@ THOIGIANCHOBANDOTHEOSAUONDINH = 5.
 # Người được theo sau cùng máy đang chạy tới cổng / đích chuyến đi: theo sau bám điểm phía trước họ bấy nhiêu ô theo hướng đó
 # (không quá điểm đó), khỏi luôn trễ một nhịp sau lưng. Chưa đo, để nhỏ để không vượt lên trước quá xa
 KHOANGCACHPHIATRUOCTHEOSAU = 4.
+# Đang vận khí Hồi Thành Phù / Hồi Môn Phái / Tín Vật để theo sau sang bản đồ khác mà người được theo sau đã về cùng bản đồ, cách
+# trong bấy nhiêu ô: ngắt vận khí (bước đi 1 ô), chạy bộ theo luôn cho đỡ phí phù / lượt đi lại (người dùng dặn 2026-12-02). Chưa đo
+KHOANGCACHNGATPHUTHEOSAU = 20.
+# Đã quyết ngắt mà game vẫn báo vận khí: gửi lại lệnh đi trong bấy nhiêu giây rồi thôi (để phù chạy nốt)
+THOIGIANTHUNGATPHUTHEOSAU = 3.
 # Theo sau tự nhiên (ô "Theo sau tự nhiên", tactu_dichuyen._laytinhcachtheosau), để các bot cùng máy trông như người chơi khác nhau.
 # Chưa đo, số ước lượng (2026-11-28). Mỗi nhân vật lấy một giá trị cố định theo ID trong các khoảng sau:
 #   trễ phản ứng (giây) sau khi ra quá ngưỡng kéo về mới bắt đầu đi
@@ -2423,6 +2579,20 @@ KHOANGCACHBOTRETHEOSAU = 3.
 #   lúc đánh) rồi mới về. Trước đây chỉ giữ THOIGIANGIUVUNGDANHSAUMUCTIEU 2s => Vân Mộng Cốc chạy ra buff máu xong là quay về trưởng
 #   nhóm ngay, người khác tụt máu lại chạy ra, lặp đi lặp lại trông rất máy (người dùng 2026-11-29). Họ bắt đầu đi thì thôi nán
 THOIGIANNANLAITHEOSAUTUNHIEN = (5., 15.)
+#   (người dùng 2026-12-03, dùng cả khi không bật Theo sau tự nhiên) hệ số nhân THOIGIANTREPHANUNGBUFF: các bot không cùng buff / giải /
+#   hồi máu 1 lúc; và trễ (giây) chờ mục tiêu tập hỏa của người theo sau giữ nguyên mới đổi theo: các bot không cùng đổi mục tiêu 1 lúc.
+#   KHÔNG lệch phản ứng người lạ / GM (thử rồi bỏ 2026-12-03: tạm ngưng cả máy phải ngưng ngay, bot nào còn chạy trước mặt GM là lộ)
+HESOTREPHANUNGBUFFTUNHIEN = (0.7, 1.5)
+TRETAPHOATUNHIEN = (0.2, 1.2)
+#   Chỉ hành vi người khác NHÌN THẤY mới vào tính cách (người dùng 2026-12-03; ngưỡng thuốc / về thành / sửa đồ thì không):
+#   giây chờ sau khi mục tiêu chết / mất mới chọn con mới (không áp cho mục tiêu người chơi)
+TRECHONMUCTIEUMOITUNHIEN = (0.1, 0.8)
+#   số ô đứng gần hơn tầm xa khi đánh quái bằng chiêu tầm xa (có bot đứng sát mép tầm, có bot đứng gần hơn); đánh người chơi thì không lùi
+LUITAMXATUNHIEN = (0., 2.)
+#   hệ số nhân CHENHLECHKHOANGCACHDOIMUCTIEU: lớn = lì, đánh dứt con đang đánh; nhỏ = hay đổi sang con gần hơn
+HESOLIDOIMUCTIEUTUNHIEN = (0.6, 1.8)
+#   hệ số nhân THOIGIANDOICHOTHEOSAUTUNHIEN: nhỏ = hay xê dịch chỗ đứng lúc chờ, lớn = đứng lì
+HESODOICHOTHEOSAUTUNHIEN = (0.5, 1.8)
 # Đi theo vết (đợt 2): cả hàng nén trong [đầu hàng, khoảng cách theo sau - 0.5] ô tính dọc vết, hai người liền nhau cách tối đa
 # KHOANGCACHHANGTHEOSAU ô; mỗi người lệch ngang vết một khoảng riêng (ô, trái hoặc phải) => đi thành dải. Vết giữ tối đa bấy nhiêu điểm (~1 ô/điểm)
 DOANLUIDAUHANGTHEOSAU = 1.5
@@ -2485,6 +2655,13 @@ THOIGIANBOQUAMUCTIEUCHUNG = 60.
 THOIGIANKHONGTRUNGCHIEUTOIDA = 4.
 SOCHIEUKHONGTRUNGTOIDA = 3
 THOIGIANBOQUAMUCTIEUKHONGTRUNG = 60.
+
+# Yêu cầu tấn công bị bỏ vì ô đối tượng đổi chủ (xem TacTu._is_yeucautancongconhople) cùng một ID lúc xuất SOLANDOICHUBOQUAMUCTIEU
+# lần trong THOIGIANDEMDOICHUMUCTIEU giây => ô "ma" (client dùng lại ô, thỉnh thoảng hiện dữ liệu cũ của quái đã ra khỏi tầm): bỏ qua
+# ID đó THOIGIANBOQUAMUCTIEUDOICHU giây. Log 347 2026-12-02 17:17-17:22 PYK: ~1 lần/giây suốt 5 phút => nhảy Tấn công / Đi dạo
+SOLANDOICHUBOQUAMUCTIEU = 3
+THOIGIANDEMDOICHUMUCTIEU = 15.
+THOIGIANBOQUAMUCTIEUDOICHU = 60.
 
 # Tiếp cận quái mà bị vật cản lớn (cây, đá...) chắn: client tìm đường vòng qua lại nên nhân vật vẫn di chuyển, kiểm tra kẹt đứng im
 # không bắt được. Còn phải đi tới mà quá THOIGIANTIEPCANKHONGGANTHEM giây khoảng cách tới quái không giảm thêm được
@@ -2562,6 +2739,17 @@ KYNANGQUANTRONGGIUKHOANGCACH_MAP = {
     "thucsonkiem": (VITRIKYNANG_TINHTAMQUYET, VITRIKYNANG_TIENKHI, VITRIKYNANG_TIENTHANVODICH, VITRIKYNANG_LANGKHONGCHIHUYET,
                     VITRIKYNANG_VANKIEMXUYENTAM, VITRIKYNANG_BANGTAMTHUC, VITRIKYNANG_NGUKIEMPHITIEN, VITRIKYNANG_NGUKIEMTHUAT),
 }
+# Kỹ năng "không mục tiêu" là buff / giải lên bản thân => có trễ phản ứng THOIGIANTREPHANUNGBUFF (kỹ năng lên đồng đội / bản thân
+# luôn có). KHÔNG gồm: chiêu đánh, triệu hồi / hồi bảo thú, Tiên Thân Vô Địch (cứu mạng), Ẩn Thân / Ma Tâm (chiến thuật)
+VITRIKYNANGBUFFKHONGMUCTIEUs = frozenset((
+    VITRIKYNANG_TINHTAMQUYET,       # Định Tâm Quyết (giải)
+    VITRIKYNANG_BANGPHACHNGANTAM,   # Thục Sơn
+    VITRIKYNANG_KIMTRUNGCHAO, VITRIKYNANG_TRANCOTHANUY,     # Đào Hoa
+    VITRIKYNANG_MANHHOBOPHAP, VITRIKYNANG_KIMSUBOGIAP, VITRIKYNANG_SINHTUTHANLUC,   # Cấm Vệ Quân
+    VITRIKYNANG_CANKHONNADI,        # Côn Luân
+    VITRIKYNANG_THANTUEPHAPCHU,     # Mao Sơn
+    VITRIKYNANG_LACTUYETVONGAN,     # Đường Môn
+))
 # Tầm nhìn chung giữa các nhân vật cùng máy (qua shared_data): mỗi cửa sổ ghi đối tượng thù địch nó thấy (tối đa SOLUONGTAMNHINTOIDA,
 # gần nhất trước); tầm nhìn cũ hơn THOIGIANHIEULUCTAMNHIN giây thì bỏ, đọc lại tầm nhìn của cửa sổ khác mỗi THOIGIANDOCTAMNHIN giây
 SOLUONGTAMNHINTOIDA = 40
@@ -2589,6 +2777,21 @@ THOIGIANHIEULUCBUFFMAOSON_MAP = {}
 # chính những người đó trong chừng này giây (chờ máu hồi hiện ra rồi mới xét lại). Còn người thấp máu chưa ai lo thì vẫn Mệnh Tế
 KHOAGIUCHO_MENHTE = "menhte"
 THOIGIANGIUMENHTE = 2.5
+# Lượt buff chung (người dùng 2026-12-03: nhiều bot cùng buff 1 lúc rất lộ): mọi bot (cùng máy / LAN, qua GiuKyNangMucTieu) tranh 1 lượt
+# chung cho các buff dưới đây, bất kể phái / người nhận. Bot gửi được buff thì giữ lượt ngẫu nhiên KHOANGCACHLUOTBUFFGIUACACBOT giây
+# (chính nó buff tiếp thì gia hạn), bot khác chờ hết lượt mới được buff; gửi không thành thì trả lượt ngay
+VITRIKYNANGLUOTBUFFCHUNGs = frozenset((VITRIKYNANG_TIEUCHUTHIEN, VIRIKYNANG_HOTHEKIMCANG, VITRIKYNANG_NGANCHAMDOACH,
+                                       VITRIKYNANG_KIMCHAMDOACH, VITRIKYNANG_CUONGTHETHUAT))
+# Buff duy trì (không gấp): đang đi đường (LYDODIDUONGs, nhân vật đang chạy) thì KHÔNG dừng lại buff, tới nơi / dừng chân mới buff
+# (người dùng 2026-12-03: đang đi đâu đó gặp người cần buff là dừng lại buff, rất lộ). Hồi máu, hồi sinh, giải (Tẩy Trần, Định Tâm),
+# Tiên Thân Vô Địch vẫn dùng như cũ
+VITRIKYNANGBUFFDUYTRIs = VITRIKYNANGLUOTBUFFCHUNGs | (VITRIKYNANGBUFFKHONGMUCTIEUs - {VITRIKYNANG_TINHTAMQUYET})
+# Lý do di chuyển (tactu_dichuyen, lydochon) tính là đang đi đường. Không gồm Tấn công / tiếp cận buff, Giữ khoảng cách (lùi vẫn buff)
+LYDODIDUONGs = frozenset(("THEO SAU SANG BẢN ĐỒ KHÁC", "ĐI TỚI BẢN ĐỒ", "CHẠY TỚI BUFF THÀNH VIÊN", "THEO SAU", "ĐI DẠO (TỰ DO)",
+                          "TÌM MỤC TIÊU CHUNG", "NHẶT ĐỒ", "KHAI KHOÁNG", "ĐÀO TÀNG BẢO ĐỒ", "CHIẾN TRƯỜNG ĐỨNG CỬA"))
+KHOAGIUCHO_LUOTBUFF = "luotbuff"
+IDGIUCHO_LUOTBUFF = ("chung", 0)
+KHOANGCACHLUOTBUFFGIUACACBOT = (1.5, 3.)
 # Kết quả xét kỹ năng quan trọng (tính trong danh sách kỹ năng của phái) cũ hơn chừng này giây thì coi như rảnh
 THOIGIANHIEULUCKYNANGQUANTRONG = 0.5
 YEUCAUDICHUYENKHAIKHOANG = 100
@@ -2759,7 +2962,7 @@ def is_tenkhongthetinhanh(ten):
 
 
 # Bảo thú vật phẩm (cả Thuỷ Bình) không tấn công / không mất máu
-TENMUCTIEUKHONGTANCONGs = (*BAOTHUVATPHAMs, QUYTOT, THIENBINH, DAUBINH, "2D", "ChienQuoc2D", "Assmin", "Assmin2D", "Amin2D", "Đỗ Độc", "Ôn Thần", "Liễu Vọng Tháp")
+TENMUCTIEUKHONGTANCONGs = (*BAOTHUVATPHAMs, QUYTOT, THIENBINH, DAUBINH, "2D", "ChienQuoc2D", "Assmin", "Assmin2D", "Amin2D", "Đỗ Độc", "Ôn Thần", "Liễu Vọng Tháp", "Tần Quốc Binh Sĩ", "Triệu Quốc Binh Sĩ")
 # "Chiến Quốc Tống Bảo Tiểu Yêu" dài 28 ký tự / 39 byte UTF-8 nhưng tên đối tượng (+0x10AC) không bị cắt 31 byte như tên vật phẩm:
 # log [DI CHUYỂN] (đọc qua get_tendoituong) các acc 195/216/286/287 đều ra đủ tên, nên so khớp nguyên tên được
 TENBOSSBUFFMAOSONs = ("Mã Quỷ", "Lương Hưng", "Yến Thập Tam", "Tư Tà", "Thủ Lĩnh Thành Kiều", TROMBAOPHITAC, "Bảo Hộp Phi Tặc",

@@ -1049,8 +1049,10 @@ def _chuanhoadoiphobans(dois):
 #   "danhhet" : đánh lần lượt mọi boss phe địch đã biết (gần căn cứ mình trước) rồi boss cuối
 #   "docduong": đi tới boss cuối, boss phe địch thấy được dọc đường thì đánh luôn
 #   "bosscuoi": đi thẳng tới boss cuối (như bản cũ: đứng điểm của phe)
+#   "haiboss" : đánh boss áp chót (Triệu Quát bên Triệu / Vương Ngật bên Tần) rồi boss cuối (Liêm Pha / Bạch Khởi), bỏ các boss khác
 #   "dungcho" : chỉ đăng ký vào cho có chỗ, đứng yên chỗ vào (để đội khác đánh)
 CHEDOCHIENTRUONGs = {"danhhet": "Đánh hết boss", "docduong": "Đánh boss trên đường tới boss cuối", "bosscuoi": "Chỉ đánh boss cuối",
+                     "haiboss": "Đánh 2 boss cuối",
                      "dungcho": "Đứng chờ (chỉ giữ chỗ)"}
 
 
@@ -1197,6 +1199,55 @@ def laythunghiem(khoa, macdinh = None):
             except Exception:
                 _thunghiem_cache["dulieu"] = {}
     return _thunghiem_cache["dulieu"].get(khoa, macdinh)
+
+
+_tancongtoigian_cache = {"dulieu": {}, "mtime": None, "kiemtra": 0.}
+
+
+def duongdantancongtoigian():
+    return os.path.join(os.path.dirname(_thumucthietlap()), "tancongtoigian.json")
+
+
+def taitancongtoigian(is_doclai = False):
+    # Chiêu Tấn công tối giản người dùng tích theo phái ({"<phái>": [vị trí...]}), đọc lại tối đa mỗi 2 giây khi file đổi
+    # (giao diện ghi, các tiến trình bot đọc). Phái không có trong file = dùng cột mặc định của KYNANGTANCONGTOIGIAN_DANHSACH
+    if is_doclai or time.time() - _tancongtoigian_cache["kiemtra"] > 2.:
+        _tancongtoigian_cache["kiemtra"] = time.time()
+        duongdan = duongdantancongtoigian()
+        try:
+            mtime = os.path.getmtime(duongdan)
+        except OSError:
+            mtime = None
+        if is_doclai or mtime != _tancongtoigian_cache["mtime"]:
+            _tancongtoigian_cache["mtime"] = mtime
+            try:
+                with open(duongdan, encoding = "utf-8-sig") as file:
+                    dulieu = json.load(file) if mtime else {}
+                _tancongtoigian_cache["dulieu"] = {phai: [int(v) for v in ds] for phai, ds in dulieu.items() if isinstance(ds, list)}
+            except Exception:
+                _tancongtoigian_cache["dulieu"] = {}
+    return _tancongtoigian_cache["dulieu"]
+
+
+def laykynangtancongtoigian(tenmonphai):
+    # -> tập vị trí kỹ năng được phép khi Tấn công tối giản cho phái này; None nếu phái không có trong bảng (không tấn công gì)
+    from hangso_xq import KYNANGTANCONGTOIGIAN_DANHSACH
+    danhsach = KYNANGTANCONGTOIGIAN_DANHSACH.get(tenmonphai)
+    if danhsach is None:
+        return None
+    dachon = taitancongtoigian().get(tenmonphai)
+    if dachon is None:
+        return frozenset(vt for vt, _, is_macdinh, _ in danhsach if is_macdinh)
+    return frozenset(dachon)
+
+
+def luutancongtoigian(dulieu):
+    duongdan = duongdantancongtoigian()
+    tam = duongdan + ".tmp"
+    with open(tam, "w", encoding = "utf-8") as file:
+        json.dump(dulieu, file, ensure_ascii = False, indent = 1)
+    os.replace(tam, duongdan)
+    taitancongtoigian(is_doclai = True)
 
 
 def tenmaynay():

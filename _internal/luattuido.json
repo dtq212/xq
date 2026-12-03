@@ -4,26 +4,41 @@
       "bat": true,
       "is_bao": false,
       "hanhdong": "vut",
-      "ghichu": "Vứt tàng bảo đồ",
+      "ghichu": "Vứt mấy rác Dự trữ",
       "ten": [
-        "Công thức Ty Trù",
-        "Công thức Thanh Long Bào",
-        "Công thức Ty Tuyến",
-        "Công thức Ma Tuyến",
-        "Khu Thần Lệnh",
-        "Hà Thủ Ô",
-        "Điền Thất",
-        "Túi Vải Ma Bố",
         "Chu Thiên Đơn",
         "Thanh Đồng Cấu Kiện",
         "Thiết Chế Cấu Kiện",
-        "Đồng Chế Cấu Kiện"
+        "Đồng Chế Cấu Kiện",
+        "Huyền Thiết Cấu Kiện"
       ],
       "tenchua": [],
       "loai": [],
       "mota": [],
       "mau": [],
       "nhanvat": [],
+      "khi": [],
+      "honghong": false
+    },
+    {
+      "bat": true,
+      "is_bao": false,
+      "hanhdong": "vut",
+      "ghichu": "Vứt rác đào tàng bảo đồ",
+      "ten": [
+        "Thanh Đồng Ty",
+        "Tích Đĩnh",
+        "Đồng Đĩnh",
+        "Cấu Kiện Tinh Xảo"
+      ],
+      "tenchua": [],
+      "loai": [],
+      "honghong": false,
+      "mota": [],
+      "mau": [],
+      "nhanvat": [
+        "Lầy"
+      ],
       "khi": []
     },
     {
@@ -39,7 +54,8 @@
       "mota": [],
       "nhanvat": [],
       "mau": [],
-      "khi": []
+      "khi": [],
+      "honghong": false
     },
     {
       "bat": true,
@@ -91,7 +107,7 @@
         "Tiểu Pháp Lực Thạch",
         "Đại Huyết Thạch",
         "Tiểu Huyết Thạch",
-        "Thượng Phương Bảo Kiếm",
+        "Thượng Phương Hàm Ngư",
         "Ngọc Thần Bảo Kiếm",
         "Đậu Nành",
         "Xá Lợi Tử",
@@ -199,7 +215,8 @@
       "mota": [],
       "mau": [],
       "nhanvat": [],
-      "khi": []
+      "khi": [],
+      "honghong": false
     },
     {
       "bat": true,
@@ -216,7 +233,8 @@
       "nhanvat": [
         "Dieu Khac"
       ],
-      "khi": []
+      "khi": [],
+      "honghong": false
     },
     {
       "bat": true,
@@ -237,9 +255,10 @@
         "Kỵ Thú"
       ],
       "loai": [],
+      "honghong": false,
       "mota": [],
-      "nhanvat": [],
       "mau": [],
+      "nhanvat": [],
       "khi": []
     },
     {
@@ -257,7 +276,8 @@
       "mota": [],
       "nhanvat": [],
       "mau": [],
-      "khi": []
+      "khi": [],
+      "honghong": false
     },
     {
       "bat": true,
@@ -267,8 +287,6 @@
       "ten": [
         "Hoa Cầu",
         "Kỳ Lân Ngọc Bội",
-        "Công thức Huyền Thiết Phiến",
-        "Công Thức Huyền Thiết Phiến",
         "Công thức Cẩm Tuyến",
         "Công thức Cẩm"
       ],
@@ -277,7 +295,8 @@
       "mota": [],
       "mau": [],
       "nhanvat": [],
-      "khi": []
+      "khi": [],
+      "honghong": false
     },
     {
       "bat": true,
@@ -293,7 +312,8 @@
       ],
       "nhanvat": [],
       "mau": [],
-      "khi": []
+      "khi": [],
+      "honghong": false
     },
     {
       "bat": true,
@@ -308,7 +328,8 @@
       "mota": [],
       "nhanvat": [],
       "mau": [],
-      "khi": []
+      "khi": [],
+      "honghong": false
     },
     {
       "bat": true,
@@ -322,9 +343,9 @@
         "cấp 30",
         "cấp 35",
         "cấp 40",
-        "45",
-        "50",
-        "Chưa Giám Định & cấp 55",
+        "cấp 45",
+        "cấp 50",
+        "cấp 55",
         "Chưa Giám Định & cấp 60",
         "Chưa Giám Định & cấp 65",
         "Chưa Giám Định & cấp 70",
@@ -335,12 +356,14 @@
         "Thần Phong Phi Phong"
       ],
       "mau": [
-        "Lam Kim"
+        "Lam Kim",
+        "Tím"
       ],
       "nhanvat": [
         "Dieu Khac"
       ],
-      "khi": []
+      "khi": [],
+      "honghong": false
     },
     {
       "bat": true,
@@ -360,7 +383,8 @@
         "Lam Kim"
       ],
       "nhanvat": [],
-      "khi": []
+      "khi": [],
+      "honghong": false
     },
     {
       "bat": true,
@@ -377,7 +401,24 @@
       "nhanvat": [],
       "khi": [
         "tinhanh"
-      ]
+      ],
+      "honghong": false
+    },
+    {
+      "bat": true,
+      "is_bao": false,
+      "hanhdong": "vut",
+      "ghichu": "",
+      "ten": [],
+      "tenchua": [
+        "Thần Thú - Sửu"
+      ],
+      "loai": [],
+      "honghong": false,
+      "mota": [],
+      "mau": [],
+      "nhanvat": [],
+      "khi": []
     }
   ],
   "muabu": [
@@ -535,7 +576,8 @@
         "Kng",
         "Thk",
         "Atula Dao",
-        "Thien Dao"
+        "Thien Dao",
+        "Lầy"
       ]
     },
     {
@@ -874,14 +916,14 @@
     },
     "duytrisinhluc": {
       "bat": true,
-      "chung": 25,
+      "chung": 30,
       "pk": 75,
       "khaikhoang": 75,
       "maoson": 50
     },
     "duytrinoiluc": {
       "bat": true,
-      "chung": 25
+      "chung": 30
     },
     "hoitheluc": {
       "bat": true,

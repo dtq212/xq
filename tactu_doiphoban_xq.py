@@ -164,7 +164,9 @@ class TacTuDoiPhoBan:
             doi = laydoiphoban(s["ma"]) or {}
             return {"ma": s["ma"], "ten": doi.get("ten", ""), "idtruong": self.moitruong.get_idnguoichoi(),
                     "thanhviens": list(doi.get("thanhviens") or ()), "giaidoan": s["giaidoan"], "viec": s["viec"], "lucviec": s["lucviec"],
-                    "phai": doi.get("phai", ""), "chientruong": doi.get("chientruong"), "dangmoi": s["dangmoi"], "trangthai": s["trangthai"]}
+                    "phai": doi.get("phai", ""), "chientruong": doi.get("chientruong"), "dangmoi": s["dangmoi"], "trangthai": s["trangthai"],
+                    # Trong trận Chiến trường đã tập hợp đủ đội (_chotaphopchientruong): thành viên tự đi chờ cờ này mới đi (_chotruongdoitaphop)
+                    "dataphopchientruong": bool(self._chientruong and self._chientruong.get("is_trong") and self._chientruong.get("dataphop"))}
         x = self._doiphobanxong
         if x and time.time() - x["luc"] < THOIGIANBAOXONGDOI:
             return {"ma": x["ma"], "idtruong": self.moitruong.get_idnguoichoi(), "thanhviens": x["thanhviens"], "giaidoan": "xong",
@@ -342,15 +344,19 @@ class TacTuDoiPhoBan:
         s = self._doiphoban
         moitruong = self.moitruong
         doi = laydoiphoban(s["ma"])
+        # Đội bị xoá / mình bị bỏ khỏi đội: thôi đội VÀ dừng việc của đội đang chạy (như bấm Dừng tay). Trước đây chỉ thôi đội, việc vẫn
+        # chạy như việc riêng: Gạ (364) 2026-12-03 10:51 bị bỏ khỏi đội 3 giữa Phong Yêu Kính → tự rời nhóm, lập nhóm 1 người, đốt 2 món
         if not doi:
             self._ketthucdoiphoban("đội đã bị xoá", is_giaitan = False)
+            self._dungviecdoicu(s)
             return
         idtoi = moitruong.get_idnguoichoi()
         if doi["thanhviens"][0] != idtoi:
             if idtoi in doi["thanhviens"]:
                 self._chuyentruongdoi(s, doi)
             else:
-                self._ketthucdoiphoban("nhân vật này không còn là trưởng đội", is_giaitan = False)
+                self._ketthucdoiphoban("nhân vật này không còn trong đội", is_giaitan = False)
+                self._dungviecdoicu(s)
             return
         if s["giaidoan"] == "lam":
             self._buoclamviec(s, doi)
@@ -522,6 +528,12 @@ class TacTuDoiPhoBan:
                 moitruong.action_moihoacxinvaonhom(i)
                 return
 
+    def _dungviecdoicu(self, s):
+        viec = s["viec"]
+        if viec and self.get_viecdanglam() == viec:
+            self._logdoi(f"Không còn trưởng đội: dừng {VIECDOI_MAP.get(viec, viec)}")
+            self._dungviec(viec)
+
     def _chuyentruongdoi(self, s, doi):
         # Sửa đội giữa chừng, trưởng đội mới là người khác trong đội (mình vẫn trong đội): không dừng việc đang làm, báo trưởng đội mới
         # nhận đội (share "xong" kèm "chuyentruong", _nhantruongdoi) và mình thành thành viên của trưởng đội mới luôn; đang làm trưởng
@@ -675,8 +687,10 @@ class TacTuDoiPhoBan:
         # Bật cùng việc với trưởng đội (chế độ thành viên) và Theo sau trưởng đội; Theo sau cũ nhớ lại để trả khi thôi đội
         if tv["theosaucu"] is None:
             tv["theosaucu"] = (self._is_tudongtheosau, self._idmuctieutheosau, self._tenmuctieutheosau)
-        if d["viec"] in ("phongyeukinh", "tapkich"):
+        if d["viec"] in ("phongyeukinh", "tapkich", "chientruong"):
             # Tập Kích: theo ô Theo sau hiện tại của thành viên cả trong lẫn ngoài phó bản (bỏ ép Theo sau lúc đi tìm NPC 2026-11-30).
+            # Chiến trường (người dùng 2026-12-01): bot nào bật Theo sau thì theo sau, còn lại tự đi đánh boss theo chế độ
+            # (_xulybosschientruong_), không ép cả đội Theo sau trưởng đội.
             # Phong Yêu Kính: thành viên tự nói chuyện Tả Khâu Minh vào, tắt Theo sau thì tự dò lệch điểm với trưởng đội (_buoctrongphongyeu).
             # Không ép bật Theo sau: giữ đúng ô Theo sau đang đặt (không lấy Theo sau cũ đã lưu: mở lại bot thì nó bật lại dù đã tắt tay),
             # trừ khi Theo sau đang là do đội ép bật ở việc trước (Lăng Ly Sơn / Thành Kiều) thì trả về Theo sau cũ

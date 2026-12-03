@@ -153,6 +153,7 @@ class CuaSo:
         self.moitruong.action_thietlaphookvedoituong()
         self.moitruong.action_thietlaphookveanthan()
         self.moitruong.action_thietlaphookthemhieuung()
+        self.moitruong.action_thietlaphookthuhoimahieuung()
         self.moitruong.action_gohookhoatanhtancong()
         self.tactu = TacTu(self.moitruong)
         # Bot đọc gộp cả cửa sổ máy khác trong LAN (lan_xq), ghi vẫn vào máy này. Không bật LAN cũng bọc để đọc qua bản chụp nhớ tạm
@@ -329,6 +330,8 @@ class CuaSo:
                     # Tổ đội tự động dùng để biết các nhóm khác đang cùng bản đồ
                     "idtruongnhom": self.moitruong.get_idnguoichoitruongnhom() if is_dangtrongnhom else 0,
                     "thanhviennhoms": self.moitruong.get_danhsachidnguoichoithanhviennhoms() if is_dangtrongnhom else [],
+                    # Đã gặp Đoạt Bảo Mã Tặc, đang tự lo nhóm 1 người: Tổ đội tự động cửa sổ khác bỏ mình ra (không chờ / xin vào nhóm mình)
+                    "_matacgiunhom": self.tactu.get_is_matacgiunhom(),
                     "x": x,
                     "y": y,
                     # Đích chuyến đi sang bản đồ (id bản đồ đích, (x, y) đích, điểm đang tới trong bản đồ, bản đồ lúc ghi) | None: theo sau
@@ -364,15 +367,20 @@ class CuaSo:
                     "_idbandoquaylaibanrac": self.tactu._idbandoquaylaibanrac,
                     "_is_tudongkhaikhoang": self.tactu._is_tudongkhaikhoang,
                     "_chienluocnguoila": self.tactu._chienluocnguoila,
+                    "_chienluocnguoilapk": self.tactu._chienluocnguoilapk,
                     "_thoigiantamngungnguoila": self.tactu._thoigiantamngungnguoila,
                     "_thoigiantoigiannguoila": self.tactu._thoigiantoigiannguoila,
                     "_thoigianphanungnguoila": self.tactu._thoigianphanungnguoila,
                     "_bankinhtranhnguoila": self.tactu._bankinhtranhnguoila,
                     "_is_phatamnguoila": self.tactu._is_phatamnguoila,
                     "_is_telegramnguoila": self.tactu._is_telegramnguoila,
-                    "_is_ngungkhigapgm": self.tactu._is_ngungkhigapgm,
+                    "_chienluocgm": self.tactu._chienluocgm,
+                    "_chienluocgmpk": self.tactu._chienluocgmpk,
                     # Chỗ người lạ mình đang tránh (chiến lược tranh): bot cùng bản đồ tránh theo
                     "_toadonguoilas": self.tactu.get_toadonguoilatranh(),
+                    # Lần cuối tự thấy người lạ (chiến lược tối giản): bot cùng tổ đội, cùng bản đồ cũng chọn tối giản bật theo
+                    "_lucnguoilatoigian": self.tactu._lucnguoilatoigian,
+                    "_motanguoilatoigian": self.tactu._motanguoilatoigian,
                     "_is_tudongdichientruong": self.tactu._is_tudongdichientruong,
                     "_is_tudongdaotangbaodo": self.tactu._is_tudongdaotangbaodo,
                     "_is_tudongmobaohop": self.tactu._is_tudongmobaohop,
@@ -413,6 +421,7 @@ class CuaSo:
                     "_is_tudongsudungkynangbaothu": self.tactu._is_tudongsudungkynangbaothu,
                     "_is_epbaothubidong": self.tactu._is_epbaothubidong,
                     "_is_tudongeptinhnguyendon": self.tactu._is_tudongeptinhnguyendon,
+                    "_sokynangbaothueptinhnguyendon": self.tactu._sokynangbaothueptinhnguyendon,
                     "_is_tudongbatnguyenkhiquynguyen": self.tactu._is_tudongbatnguyenkhiquynguyen,
                     "_is_tranhvungcam": self.tactu._is_tranhvungcam,
                     "_is_dilotrinhkhacbando": self.tactu._is_dilotrinhkhacbando,
@@ -892,6 +901,11 @@ class CuaSo:
                         self.tactu.thietlap_khoangcachsudungkynangtamxa(float(cmd.split(":")[1]))
                     except Exception:
                         pass
+                elif isinstance(cmd, str) and cmd.startswith("set_sokynangbaothueptinhnguyendon:"):
+                    try:
+                        self.tactu.thietlap_sokynangbaothueptinhnguyendon(float(cmd.split(":")[1]))
+                    except Exception:
+                        pass
                 elif isinstance(cmd, str) and cmd.startswith("set_phantramsinhlucthuhoibaothugiangho:"):
                     try:
                         self.tactu.thietlap_phantramsinhlucthuhoibaothugiangho(float(cmd.split(":")[1]))
@@ -1033,10 +1047,14 @@ class CuaSo:
                     self.tactu.battat_is_phatamnguoila()
                 elif cmd == "battat_telegramnguoila":
                     self.tactu.battat_is_telegramnguoila()
-                elif cmd == "battat_ngungkhigapgm":
-                    self.tactu.battat_is_ngungkhigapgm()
+                elif isinstance(cmd, str) and cmd.startswith("set_chienluocgm:"):
+                    self.tactu.thietlap_chienluocgm(cmd.split(":", 1)[1])
+                elif isinstance(cmd, str) and cmd.startswith("set_chienluocgmpk:"):
+                    self.tactu.thietlap_chienluocgmpk(cmd.split(":", 1)[1])
                 elif isinstance(cmd, str) and cmd.startswith("set_chienluocnguoila:"):
                     self.tactu.thietlap_chienluocnguoila(cmd.split(":", 1)[1])
+                elif isinstance(cmd, str) and cmd.startswith("set_chienluocnguoilapk:"):
+                    self.tactu.thietlap_chienluocnguoilapk(cmd.split(":", 1)[1])
                 elif isinstance(cmd, str) and cmd.startswith("set_thoigiantamngungnguoila:"):
                     try:
                         self.tactu.thietlap_thoigiantamngungnguoila(cmd.split(":", 1)[1])

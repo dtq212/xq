@@ -7,6 +7,7 @@ import pymem
 from hangso_xq import *
 from moitruong_xq import MoiTruong, DOUUTIEN_THAP, DOUUTIEN_KHANCAP, DOUUTIEN_CAO, SOLUONGDOITUONGXUNGQUANHTOIDA, tinh_is_huongmatvediem
 from tienich_xq import luuthietlap as util_luuthietlap
+from dodongbo_xq import BoGhiDongBo
 from tienich_xq import taithietlap as util_taithietlap, duongdanthietlap as util_duongdanthietlap, phatam
 from dexuatlotrinh_xq import taiviquai as util_taiviquai, luuviquai as util_luuviquai, taiviquaibando, ghinhanvitriquai, dexuatlotrinh
 from dexuatlotrinh_xq import THOIGIANGHIVITRIQUAI, THOIGIANLUUVITRIQUAI, SOLANTHAYQUAITOITHIEU, TENMAUDEXUAT
@@ -43,9 +44,9 @@ THUOCTINHTHIETLAPs = (
     "_is_thucsondao", "_is_chantangcapdo", "_is_tudongtangcap", "_captudongtangcaptoida",
     "_is_tudongdichuyendiemdanhxungquanh", "_diemdanhxungquanhs", "_is_lotrinhphobanmuonbando", "_is_dilotrinhkhacbando",
     "_lotrinhmaudangdung", "_is_nguocchieulotrinh", "_is_chiavunglotrinh", "_is_tudonggomquai", "_is_tudongvebanrac", "_is_tudongvesuado", "_phantramvesuado",
-    "_idbandoquaylaibanrac", "_is_tudongdichientruong", "_is_tudongkhaikhoang", "_chienluocnguoila", "_thoigiantamngungnguoila", "_thoigiantoigiannguoila", "_thoigianphanungnguoila", "_bankinhtranhnguoila", "_is_phatamnguoila", "_is_telegramnguoila", "_is_ngungkhigapgm", "_is_tudongdaotangbaodo", "_is_tudongmobaohop", "_tenmuctieutancongs", "_is_uutienbaothukynangtrieuhoi",
+    "_idbandoquaylaibanrac", "_is_tudongdichientruong", "_is_tudongkhaikhoang", "_chienluocnguoila", "_chienluocnguoilapk", "_thoigiantamngungnguoila", "_thoigiantoigiannguoila", "_thoigianphanungnguoila", "_bankinhtranhnguoila", "_is_phatamnguoila", "_is_telegramnguoila", "_chienluocgm", "_chienluocgmpk","_is_tudongdaotangbaodo", "_is_tudongmobaohop", "_tenmuctieutancongs", "_is_uutienbaothukynangtrieuhoi",
     "_tenmuctieukhongtancongs", "_tenvatphamnhats", "_phamchatnhats", "_khoangcachtoidatheosau", "_bankinhdiemdanh", "_tamxatoida",
-    "_danhhieulammoi", "_phantramnoiluckhaithientichdia", "_phantramsinhlucthuhoibaothugiangho", "_is_tudongtrieuhoibaothugiangho", "_is_tudongsudungkynangbaothu", "_is_epbaothubidong", "_is_tudongeptinhnguyendon",
+    "_danhhieulammoi", "_phantramnoiluckhaithientichdia", "_phantramsinhlucthuhoibaothugiangho", "_is_tudongtrieuhoibaothugiangho", "_is_tudongsudungkynangbaothu", "_is_epbaothubidong", "_is_tudongeptinhnguyendon", "_sokynangbaothueptinhnguyendon",
     "_is_tudongbatnguyenkhiquynguyen", "_is_tranhvungcam", "_is_giukhoangcachketancong", "_khoangcachgiuketancong", "_mauchaytron",
     "_mauhetchaytron", "_is_doiphapbaotheomau", "_is_xoayvongtrao", "_is_hettraodeomuccao", "_maubommaudongdoi", "_maubommaudatinh", "_mauphapbaovua","_mauphapbaothap", "_dotrephapbao", "_is_taphoa", "_is_timmuctieuchung", "_chedohienthongtinmuctieugame",
     "_is_muctieutheoduongdi", "_is_uutiencumquai", "_is_chiamuctieubotkhac", "_is_pkbodanhsachten", "_mauhienthongtinmuctieugame", "_is_hienhanhdongtrendau", "_is_tutimduongtheosau", "_is_theosautunhien", "_is_tudongtheosaunhomgame", "_is_chaytoibuffthanhvien", "_is_chedobufftoanbang", "_is_diquocgiatanthutienco", "_is_doidokhitrieuhoi", "_bodotrieuhoi", "_baothutrieuhoimaoson",
@@ -83,6 +84,7 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         # Kỹ năng bảo thú giang hồ đã gửi (TacTuBaoThu): id kỹ năng -> {"luc": lúc gửi, "dahoi": đã thấy vào hồi chiêu}; lúc gửi gần nhất bất kỳ
         self._kynangbaothudagui_map = {}
         self._thoidiemguikynangbaothugannhat = 0.
+        self._thoidiemlogbothoidichbaothu = 0.
         # Mục tiêu bảo thú mình vừa ném chiêu có giữ chỗ (Từ Năng / Đóng Băng): (nhóm, id giữ chỗ) -> lúc hết giữ
         self._nhombaothudagui_map = {}
         # Chẩn đoán mã hiệu ứng cháy sau khi ném Thiêu Đốt: {"diachi", "ten", "truoc": set mã, "luc", "dabao": set}
@@ -124,7 +126,18 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         self._is_tancongtoigian = False
         # Chiến lược người lạ "Tấn công tối giản": lần cuối thấy người lạ (0 = không), đang ở chế độ tối giản do người lạ (để log khi đổi)
         self._lucnguoilatoigian = 0.
-        # Thấy GM / ẩn thân (tự thấy hoặc acc khác cùng bản đồ) mà nhân vật này không ngưng (tắt "Ngưng khi gặp GM"): Tấn công tối giản tới
+        # Tập hỏa lệch nhịp (tính cách theo ID "tretaphoa", _laytinhcachtheosau): (id mục tiêu người theo sau đang chờ đổi theo, lúc thấy đầu)
+        self._chotaphoa = (0, 0.)
+        # Lúc mục tiêu đang đánh chết / hết hợp lệ (tính cách "trechonmoi": chờ chừng ấy mới chọn con mới), 0 = chưa có
+        self._lucmatmuctieu = 0.
+        # Đo độ đồng bộ (dodongbo_xq): bộ ghi sự kiện của nhân vật này, ID đã log tính cách
+        self._boghidongbo = BoGhiDongBo()
+        self._idlogtinhcach = 0
+        # Mô tả người lạ gần nhất làm bật Tấn công tối giản (ghi vào log để biết là ai)
+        self._motanguoilatoigian = ""
+        # Lần log chẩn đoán gần nhất vì sao Vân Mộng Cốc không đặt Kỳ Môn / Độn Giáp Trận (giãn 30s)
+        self._thoidiemlogtranvanmongcoc = 0.
+        # Thấy GM / ẩn thân (tự thấy hoặc acc khác cùng bản đồ) mà nhân vật này không ngưng (ô "Khi gặp GM" = Tấn công tối giản): Tấn công tối giản tới
         # mốc này (người dùng 2026-12-01: Thỏ / Ngốc gặp GM "2D" vẫn đánh đầy đủ)
         self._hettoigiangm = 0.
         # Log tối giản do GM: lần cuối log gia hạn (còn thấy GM, tối đa 1 dòng/THOIGIANLOGGIAHANTOIGIANGM), mô tả GM, đang tối giản do GM (để log lúc hết)
@@ -143,14 +156,18 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         self._is_tudongphucsinh = True
         self._is_tudongsuavatpham = True
         self._is_tudongtrieuhoibaothugiangho = False
-        # Tự ép Tinh Nguyên Đơn vào bảo thú giang hồ tới 5 kỹ năng (action_tudongeptinhnguyendon); mặc định tắt (người dùng 2026-11-25: nguy hiểm)
+        # Tự ép Tinh Nguyên Đơn vào bảo thú giang hồ tới _sokynangbaothueptinhnguyendon kỹ năng (action_tudongeptinhnguyendon); mặc định tắt
+        # (người dùng 2026-11-25: nguy hiểm). Số kỹ năng chỉnh ở giao diện, lưu theo nhân vật (người dùng 2026-12-03, trước fix cứng 5)
         self._is_tudongeptinhnguyendon = False
+        self._sokynangbaothueptinhnguyendon = SOKYNANGBAOTHUEPTINHNGUYENDON
         self._is_tudongchaylenbandovuachet = True
         self._is_tudongxepchongvatpham = True
         self._is_tudongkhaikhoang = False
         # Thấy người lạ ở map train: làm gì (CHIENLUOCNGUOILA_*, ô chọn tab Khác, mặc định tạm ngưng cả máy như trước). Thay ô bật/tắt
         # _is_tamngungnguoila cũ (thiết lập cũ: True -> tatca, False -> canhbao). Ẩn thân luôn ngưng (ẩn thân là ADMIN đi kiểm tra)
         self._chienluocnguoila = CHIENLUOCNGUOILA_TATCA
+        # Chiến lược người lạ khi đang bật PK (ô "Khi bật PK", người dùng 2026-12-02); mặc định bỏ qua
+        self._chienluocnguoilapk = CHIENLUOCNGUOILA_BOQUA
         # Số giây tạm ngưng khi gặp người lạ (tatca / mot / bám theo)
         self._thoigiantamngungnguoila = THOIGIANTAMNGUNGNGUOILA
         # Chiến lược "toigian": đánh tối giản tới khi người lạ khuất quá bấy nhiêu giây (riêng, không dùng ô Tạm ngưng)
@@ -165,14 +182,18 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         self._idbandonguoilas = None
         # Chỗ người lạ mà bot cùng bản đồ (chiến lược tranh) thấy, đọc shared_data nhớ 1s: (thời điểm, [(x, y)])
         self._bonhonguoilabotkhac = (0., [])
+        # Người lạ mà bot cùng bản đồ (chiến lược tối giản) vừa tự thấy, đọc shared_data nhớ 1s: (thời điểm đọc, (lúc thấy, mô tả) hoặc None)
+        self._bonhotoigianbotkhac = (0., None)
         # Thông báo khi gặp người lạ (2 ô tab Khác, người dùng 2026-11-26: điếc tai, phiền): phát âm / tin Telegram. Ẩn thân luôn báo
         self._is_phatamnguoila = True
         self._is_telegramnguoila = True
         self._thoidiemcanhbaonguoila = 0.
-        # Ngưng khi thấy GM (tên trong TENGMs) hoặc người ẩn thân, ô "Ngưng khi gặp GM" tab Khác, mặc định bật như cũ. Tắt (người dùng
-        # 2026-11-29: để 1 acc vẫn chạy dù gặp GM) thì nhân vật này không ngưng, vẫn công bố cho acc khác ngưng, vẫn báo (_canhbaoanthan,
-        # 1 lần / 10 phút) và vẫn chặn tự đăng nhập cả máy
-        self._is_ngungkhigapgm = True
+        # Khi thấy GM (tên trong TENGMs, hoặc ẩn thân + ngoại trang NGOAITRANGGMs): ô "Khi gặp GM" tab Khác (CHIENLUOCGM_MAP, người dùng
+        # 2026-12-02, thay ô tích "Ngưng khi gặp GM" 2026-11-29), mặc định tạm ngưng cả máy như cũ. Luôn công bố cho acc khác
+        self._chienluocgm = CHIENLUOCNGUOILA_TATCA
+        # Gặp GM khi đang bật PK: ô riêng "Khi bật PK" dòng GM (người dùng 2026-12-03 tách hẳn 2 trường hợp), mặc định tạm ngưng cả máy
+        # như cũ (trước đó bật PK cũng theo ô Khi gặp GM)
+        self._chienluocgmpk = CHIENLUOCNGUOILA_TATCA
         self._thoidiemcanhbaoanthan = 0.
         self._thoidiemkhaikhoanggannhat = 0.
         self._yeucaukhaikhoang = None
@@ -239,6 +260,8 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         self._thoidiemlechcanchien = 0.
         # Giữ mục tiêu sau lệnh làm mới (_is_giumuctieusaulammoi): ID mục tiêu lúc gửi (0 = không giữ) và thời điểm gửi
         self._idmuctieugiusaulammoi = 0
+        # Tên mục tiêu lúc gửi làm mới: tìm lại theo ID phải khớp cả tên (xem _is_giumuctieusaulammoi)
+        self._tenmuctieugiusaulammoi = ""
         self._thoidiemguilammoitrangthai = 0.
         # Thống kê log {(đứng yên, khoảng cách): [ra, không ra]} (xoá sau mỗi lần log), thống kê để học tầm {khoảng cách: [ra, gửi]}
         # (phai dần) khi di chuyển / khi đứng yên (chưa có mẫu => thử tới tầm tối đa) và lần cập nhật gần nhất, lần log thống kê gần nhất.
@@ -300,6 +323,10 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         self._thutuhangtheosau = (None, 0, 1)
         # Trưởng nhóm (cùng máy) ở bản đồ khác mà phù tới được => đang lo phù sang, lộ trình điểm đánh tạm nhường
         self._is_dangphutheosau = False
+        # Mốc "batdau" của khoá vận khí phù do theo sau gây ra (_xulyphutheosau), và mốc đã quyết ngắt vận khí đó vì người được theo
+        # sau đã tới gần (_is_ngatvankhiphutheosau)
+        self._vankhiphutheosau = None
+        self._thoidiemngatvankhiphutheosau = 0.
         self._idbandotheosaugannhat = None
         self._thoidiemdoibandotheosau = 0.
         # Đích chuyến đi sang bản đồ của chính mình (_thuchienbuocditoibando) để cửa sổ theo sau cùng máy đi thẳng tới đích thay vì đuổi
@@ -688,6 +715,8 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         self._thoidiemlogngukiemgom = 0.
 
         self._idmuctieubiloi_map = {}
+        # ID lúc xuất yêu cầu tấn công -> (số lần ô đổi chủ, thời điểm gần nhất), xem _is_yeucautancongconhople (tactu_dichuyen_xq)
+        self._demdoichumuctieu_map = {}
         # id -> (toạ độ quái, toạ độ mình, thời điểm) lúc bỏ qua do vật cản: ai đi xa chỗ cũ thì thôi bỏ qua (_kiemtrahetboquavatcan)
         self._vitriboquavatcan_map = {}
         self._thoidiemkiemtrahetboquavatcan = 0.
@@ -1006,7 +1035,8 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         # hơn đang giữ (xem BANKINHLOANGMUCTIEU / BANKINHCUMQUAI / PHATMUCTIEUBOTKHAC); (lúc đọc, {id quái: [(ID bot, toạ độ)]})
         self._is_muctieutheoduongdi = True
         self._is_uutiencumquai = True
-        self._is_chiamuctieubotkhac = True
+        # Mặc định tắt (người dùng 2026-12-02): bật thì bot theo sau cố ý né con người theo sau đang đánh, đánh con khác
+        self._is_chiamuctieubotkhac = False
         # Danh sách Tấn công / Bỏ qua chỉ lọc quái: đang bật PK (không hoà bình, bản đồ cho PK) thì người chơi / bảo thú PK được
         # vẫn đánh dù không có tên trong Tấn công hoặc có tên trong Bỏ qua (vd đi ăn Trộm Bảo Phi Tặc mà gặp người PK được vẫn đánh,
         # người chơi vốn ưu tiên hơn quái ở _is_uutienhon). Xem _is_boqualoctenpk
@@ -1189,6 +1219,14 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         self._thoidiemxettinkhongthebuff = 0.
         self._diachidoituongcanbufftaytranquyetvanmongcoc = None
         self._diachidoituongcanbufftaytranquyet2vanmongcoc = None
+        # TacTu._aptrephanungbuff: {(vị trí kỹ năng, loại, ID đối tượng / 0 bản thân): [lần đầu nhận biết cần, lần cuối còn cần]}
+        self._thoidiemnhanbietbuff_map = {}
+        # TacTu._thuluotbuff: lần ghi log "chờ lượt buff" gần nhất (giãn log)
+        self._thoidiemlogchoiluotbuff = 0.
+        # Lý do di chuyển vòng điều phối vừa chọn + lúc chọn (TacTu._is_dangdiduong)
+        self._lydochondichuyen = "KHÔNG CÓ"
+        self._thoidiemlydochondichuyen = 0.
+        self._thoidiemlogkhongdungbuff = 0.
         self._diachidoituongcanbufflinhkhihothevanmongcoc = None
         self._diachidoituongcanbommauvanmongcoc = None
         self._diachidoituongkhietvanquyetvanmongcoc = None
@@ -1268,13 +1306,15 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
             "_is_tudongdichientruong": self._is_tudongdichientruong,
             "_is_tudongkhaikhoang": self._is_tudongkhaikhoang,
             "_chienluocnguoila": self._chienluocnguoila,
+            "_chienluocnguoilapk": self._chienluocnguoilapk,
             "_thoigiantamngungnguoila": self._thoigiantamngungnguoila,
             "_thoigiantoigiannguoila": self._thoigiantoigiannguoila,
             "_thoigianphanungnguoila": self._thoigianphanungnguoila,
             "_bankinhtranhnguoila": self._bankinhtranhnguoila,
             "_is_phatamnguoila": self._is_phatamnguoila,
             "_is_telegramnguoila": self._is_telegramnguoila,
-            "_is_ngungkhigapgm": self._is_ngungkhigapgm,
+            "_chienluocgm": self._chienluocgm,
+            "_chienluocgmpk": self._chienluocgmpk,
             "_is_tudongdaotangbaodo": self._is_tudongdaotangbaodo,
             "_is_tudongmobaohop": self._is_tudongmobaohop,
             "_tenmuctieutancongs": self._tenmuctieutancongs,
@@ -1293,6 +1333,7 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
             "_is_tudongsudungkynangbaothu": self._is_tudongsudungkynangbaothu,
             "_is_epbaothubidong": self._is_epbaothubidong,
             "_is_tudongeptinhnguyendon": self._is_tudongeptinhnguyendon,
+            "_sokynangbaothueptinhnguyendon": self._sokynangbaothueptinhnguyendon,
             "_is_tudongbatnguyenkhiquynguyen": self._is_tudongbatnguyenkhiquynguyen,
             "_is_tranhvungcam": self._is_tranhvungcam,
             "_is_giukhoangcachketancong": self._is_giukhoangcachketancong,
@@ -1465,13 +1506,20 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
             if "_is_tamngungnguoila" in thietlap and "_chienluocnguoila" not in thietlap:
                 self.thietlap_chienluocnguoila(CHIENLUOCNGUOILA_TATCA if thietlap["_is_tamngungnguoila"] else CHIENLUOCNGUOILA_CANHBAO, is_phatam = False)
             if "_chienluocnguoila" in thietlap: self.thietlap_chienluocnguoila(thietlap["_chienluocnguoila"], is_phatam = False)
+            if "_chienluocnguoilapk" in thietlap: self.thietlap_chienluocnguoilapk(thietlap["_chienluocnguoilapk"], is_phatam = False)
             if "_thoigiantamngungnguoila" in thietlap: self.thietlap_thoigiantamngungnguoila(thietlap["_thoigiantamngungnguoila"])
             if "_thoigiantoigiannguoila" in thietlap: self.thietlap_thoigiantoigiannguoila(thietlap["_thoigiantoigiannguoila"])
             if "_thoigianphanungnguoila" in thietlap: self.thietlap_thoigianphanungnguoila(thietlap["_thoigianphanungnguoila"])
             if "_bankinhtranhnguoila" in thietlap: self.thietlap_bankinhtranhnguoila(thietlap["_bankinhtranhnguoila"])
             if "_is_phatamnguoila" in thietlap: self._is_phatamnguoila = bool(thietlap["_is_phatamnguoila"])
             if "_is_telegramnguoila" in thietlap: self._is_telegramnguoila = bool(thietlap["_is_telegramnguoila"])
-            if "_is_ngungkhigapgm" in thietlap: self._is_ngungkhigapgm = bool(thietlap["_is_ngungkhigapgm"])
+            # Thiết lập cũ ô tích "Ngưng khi gặp GM": bật = tạm ngưng cả máy, tắt = Tấn công tối giản (đúng cách cũ)
+            if "_is_ngungkhigapgm" in thietlap and "_chienluocgm" not in thietlap:
+                self.thietlap_chienluocgm(CHIENLUOCNGUOILA_TATCA if thietlap["_is_ngungkhigapgm"] else CHIENLUOCNGUOILA_TOIGIAN, is_phatam = False)
+            if "_chienluocgm" in thietlap: self.thietlap_chienluocgm(thietlap["_chienluocgm"], is_phatam = False)
+            # Thiết lập cũ chưa có ô Khi bật PK dòng GM: lấy theo ô Khi gặp GM (giữ đúng cách chạy cũ, bật PK cũng làm như thường)
+            if "_chienluocgmpk" in thietlap: self.thietlap_chienluocgmpk(thietlap["_chienluocgmpk"], is_phatam = False)
+            elif "_chienluocgm" in thietlap or "_is_ngungkhigapgm" in thietlap: self._chienluocgmpk = self._chienluocgm
             if "_is_tudongdaotangbaodo" in thietlap: self._is_tudongdaotangbaodo = thietlap["_is_tudongdaotangbaodo"]
             if "_is_tudongmobaohop" in thietlap: self._is_tudongmobaohop = bool(thietlap["_is_tudongmobaohop"])
             if "_tenmuctieutancongs" in thietlap: self._tenmuctieutancongs = thietlap["_tenmuctieutancongs"]
@@ -1490,6 +1538,7 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
             if "_is_tudongsudungkynangbaothu" in thietlap: self._is_tudongsudungkynangbaothu = thietlap["_is_tudongsudungkynangbaothu"]
             if "_is_epbaothubidong" in thietlap: self._is_epbaothubidong = thietlap["_is_epbaothubidong"]
             if "_is_tudongeptinhnguyendon" in thietlap: self._is_tudongeptinhnguyendon = thietlap["_is_tudongeptinhnguyendon"]
+            if "_sokynangbaothueptinhnguyendon" in thietlap: self.thietlap_sokynangbaothueptinhnguyendon(thietlap["_sokynangbaothueptinhnguyendon"])
             if "_is_tudongbatnguyenkhiquynguyen" in thietlap: self._is_tudongbatnguyenkhiquynguyen = thietlap["_is_tudongbatnguyenkhiquynguyen"]
             if "_is_tranhvungcam" in thietlap: self._is_tranhvungcam = thietlap["_is_tranhvungcam"]
             if "_is_giukhoangcachketancong" in thietlap: self._is_giukhoangcachketancong = thietlap["_is_giukhoangcachketancong"]
@@ -1795,6 +1844,9 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
     def thietlap_phantramsinhlucthuhoibaothugiangho(self, phantram):
         self._phantramsinhlucthuhoibaothugiangho = min(100., max(0., float(phantram)))
 
+    def thietlap_sokynangbaothueptinhnguyendon(self, sokynang):
+        self._sokynangbaothueptinhnguyendon = min(SOKYNANGBAOTHUEPTINHNGUYENDONTOIDA, max(1, int(round(float(sokynang)))))
+
     def action_lammoitrangthai(self, is_batbuoc = False):
         # Chọn danh hiệu / ẩn danh hiệu đã đặt ở giao diện: máy chủ gửi lại trạng thái nhân vật, client cập nhật lại toạ độ theo máy chủ.
         # Chưa đặt (mặc định) thì không dùng, trả về False; is_batbuoc thì vẫn gửi "title hide" (luôn khả dụng)
@@ -1807,6 +1859,7 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         # vật khác rồi mới quay lại (log 342/347 ngày 2026-11-09: 9 lần nhảy, đều trong 1.5s sau lệnh title). Ghi ID để giữ lại mục tiêu
         diachimuctieu = self.moitruong.get_diachicosothongtinnhanvatmuctieudangchon()
         self._idmuctieugiusaulammoi = self.moitruong.get_iddoituong(diachimuctieu) if diachimuctieu else 0
+        self._tenmuctieugiusaulammoi = (self.moitruong.get_tendoituong(diachimuctieu) or "") if diachimuctieu else ""
         self._thoidiemguilammoitrangthai = time.time()
         return True
 
@@ -1920,6 +1973,13 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
         if is_phatam:
             phatam("Gặp người lạ: " + next(ten for ten, ma in CHIENLUOCNGUOILA_MAP.items() if ma == chienluoc))
 
+    def thietlap_chienluocnguoilapk(self, chienluoc, is_phatam = True):
+        if chienluoc not in CHIENLUOCNGUOILA_MAP.values():
+            return
+        self._chienluocnguoilapk = chienluoc
+        if is_phatam:
+            phatam("Khi bật PK: " + next(ten for ten, ma in CHIENLUOCNGUOILA_MAP.items() if ma == chienluoc))
+
     def thietlap_thoigiantamngungnguoila(self, giay):
         self._thoigiantamngungnguoila = min(3600., max(10., float(giay)))
 
@@ -1939,9 +1999,23 @@ class TacTu(TacTuDiChuyen, TacTuMucTieu, TacTuKyNang, TacTuVatPham, TacTuBaoThu,
     def battat_is_telegramnguoila(self):
         self._is_telegramnguoila = not self._is_telegramnguoila
 
-    def battat_is_ngungkhigapgm(self):
-        self._is_ngungkhigapgm = not self._is_ngungkhigapgm
-        print(f"[TẠM NGƯNG] {'Bật' if self._is_ngungkhigapgm else 'Tắt'} Ngưng khi gặp GM")
+    def thietlap_chienluocgm(self, chienluoc, is_phatam = True):
+        if chienluoc not in CHIENLUOCGM_MAP.values():
+            return
+        self._chienluocgm = chienluoc
+        ten = next(ten for ten, ma in CHIENLUOCGM_MAP.items() if ma == chienluoc)
+        print(f"[TẠM NGƯNG] Khi gặp GM: {ten}")
+        if is_phatam:
+            phatam("Gặp GM: " + ten)
+
+    def thietlap_chienluocgmpk(self, chienluoc, is_phatam = True):
+        if chienluoc not in CHIENLUOCGM_MAP.values():
+            return
+        self._chienluocgmpk = chienluoc
+        ten = next(ten for ten, ma in CHIENLUOCGM_MAP.items() if ma == chienluoc)
+        print(f"[TẠM NGƯNG] Khi gặp GM lúc bật PK: {ten}")
+        if is_phatam:
+            phatam("Gặp GM lúc bật PK: " + ten)
 
     def battat_is_tudongkhaikhoang(self):
         self._is_tudongkhaikhoang = not self._is_tudongkhaikhoang

@@ -31,10 +31,14 @@ KHOACHIASELANS = (
     "_thoidiemphathienanthan", "_thoigiantamngungphathien", "_tenanthanphathien",
     # Chỗ người lạ bot đang tránh (chiến lược tranh, tactu_hoatdong_xq._laytoadonguoilabotkhac)
     "_toadonguoilas",
+    # Lần cuối tự thấy người lạ (chiến lược tối giản, tactu_hoatdong_xq._laynguoilatoigianbotkhac)
+    "_lucnguoilatoigian", "_motanguoilatoigian",
     "_is_danglanglyson", "_phobanlanglyson", "_khoathuonglanglyson", "_khoathuonglanglysondalanh", "_langlysonchothanhvien", "_langlysontattodoi", "_langlysongiunhom", "_langlysonvankhivao", "_bossdagietphongyeu", "_dangdanhbossphongyeu", "_quaiketcanchienpy", "_pylamkim",
     "_is_dangsugia", "_sugianhiemvu", "_sugiachothanhvien", "_is_dangtapkich", "_is_tapkichdichuyen",
     # Đội phó bản (tactu_doiphoban_xq): trưởng đội / thành viên ở máy khác
     "_doiphoban", "_doiphobanthanhvien",
+    # Đoạt Bảo Mã Tặc đang giữ nhóm 1 người (tactu_hoatdong_xq._laynhomtodoicuatoi bỏ người này khỏi Tổ đội tự động)
+    "_matacgiunhom",
     "tamnhin", "iddoituongmuctieu", "_biendongtainguyen",
     # Môn phái / bang người chơi vừa biết qua "desc user" (moitruong_xq.get_thongtinnguoichoimoi): máy khác khỏi hỏi lại
     "_thongtinnguoichoimoi",
@@ -89,7 +93,7 @@ def _locinfo(info):
 def _doigio(info, lech):
     # Đổi các mốc thời gian (giờ máy gửi) sang giờ máy này
     info = dict(info)
-    for k in ("thoidiemcapnhat", "_thoidiemphathienanthan"):
+    for k in ("thoidiemcapnhat", "_thoidiemphathienanthan", "_lucnguoilatoigian"):
         if info.get(k):
             info[k] += lech
     tamnhin = info.get("tamnhin")

@@ -138,7 +138,8 @@ class TacTuPhanGiai:
                 hanhdong = self._layhanhdongluat(ten, vitri)
             else:
                 luat = timluat(self._chuanhoatenvatpham(ten), lambda t = ten, v = vitri: self._laymotaluat(t, v), tennhanvat = tennhanvat,
-                               laymau = lambda t = ten, v = vitri: self._laymautenluat(t, v), viecs = self._viecluattuido())
+                               laymau = lambda t = ten, v = vitri: self._laymautenluat(t, v), viecs = self._viecluattuido(),
+                               layhong = lambda t = ten, v = vitri: self._is_hongluat(t, v))
                 hanhdong = luat["hanhdong"] if isinstance(luat, dict) else luat
             if hanhdong == "chuabiet":
                 is_chuabiet = True

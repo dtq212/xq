@@ -136,17 +136,20 @@
    "Thổ Phỉ Mã Đại"
   ],
   "345": [
-   "Ác Bá Trương Thất Long"
+   "Ác Bá Trương Thất Long",
+   "Kiếm Dũng"
   ],
   "291": [
    "Khô Lâu Yêu Vương",
    "Tà Linh",
-   "Hài Cốt Tinh"
+   "Hài Cốt Tinh",
+   "Khô Lâu Yêu"
   ],
   "381": [
    "Chu Lão Ngũ",
    "Ác Bá Chu Cửu",
-   "Nguỵ Tiểu Tam"
+   "Nguỵ Tiểu Tam",
+   "Thuỷ Tinh"
   ],
   "383": [
    "Thạch Đại Long",
@@ -177,7 +180,8 @@
    "Địa Bĩ Thạch Lục"
   ],
   "393": [
-   "Hứa Tiểu Tứ"
+   "Hứa Tiểu Tứ",
+   "Thương Hồn"
   ],
   "372": [
    "Quán Trung Tiên"
@@ -189,7 +193,8 @@
    "Quán Trung Tiên"
   ],
   "293": [
-   "Oán Linh"
+   "Oán Linh",
+   "Khô Lâu Yêu"
   ],
   "331": [
    "Đao Thuẫn Khô Lâu",
@@ -207,7 +212,9 @@
    "Tâm Chi Ma"
   ],
   "343": [
-   "Cung Tiễn Thạch Dũng"
+   "Cung Tiễn Thạch Dũng",
+   "Đao Dũng",
+   "Thạch Sư"
   ],
   "373": [
    "Quán Trung Tiên"
@@ -217,10 +224,13 @@
   ],
   "334": [
    "Kiếm Thuẫn Khô Lâu",
-   "Song Đao Khô Lâu"
+   "Song Đao Khô Lâu",
+   "Đao Thuẫn Khô Lâu",
+   "Cương Thi"
   ],
   "342": [
-   "Thạch Sư"
+   "Thạch Sư",
+   "Đao Dũng"
   ],
   "92": [
    "Địa Sát Môn Thủ",
@@ -232,6 +242,10 @@
   ],
   "333": [
    "Kiếm Thuẫn Khô Lâu"
+  ],
+  "332": [
+   "Kiếm Thuẫn Khô Lâu",
+   "Song Đao Khô Lâu"
   ]
  },
  "nghi": {
@@ -260,18 +274,12 @@
    "Thủ Trận Thần Tướng": 1,
    "Thái Cực Môn Thủ": 1
   },
-  "393": {
-   "Thương Hồn": 1
-  },
   "313": {
    "Cương Thi": 1
   },
   "344": {
    "Cung Tiễn Thạch Dũng": 1,
    "Thương Dũng": 1
-  },
-  "334": {
-   "Đao Thuẫn Khô Lâu": 1
   },
   "374": {
    "Quy Tiên Nhân": 1
@@ -283,29 +291,15 @@
    "Đao Thuẫn Khô Lâu": 1,
    "Song Đao Khô Lâu": 1
   },
-  "342": {
-   "Đao Dũng": 1
-  },
   "71": {
    "Vô Lại Thạch Cửu": 1
   },
-  "343": {
-   "Đao Dũng": 1,
-   "Thạch Sư": 1
-  },
   "345": {
-   "Kiếm Dũng": 1,
-   "Cung Tiễn Thạch Dũng": 1
+   "Cung Tiễn Thạch Dũng": 1,
+   "Đao Dũng": 1
   },
   "381": {
-   "Thuỷ Tinh": 1,
    "Mộc Tinh": 1
-  },
-  "291": {
-   "Khô Lâu Yêu": 1
-  },
-  "332": {
-   "Kiếm Thuẫn Khô Lâu": 1
   },
   "335": {
    "Song Đao Khô Lâu": 1
@@ -319,6 +313,9 @@
   },
   "91": {
    "Thiên Cương Môn Thủ": 1
+  },
+  "332": {
+   "Đao Thuẫn Khô Lâu": 1
   }
  }
 }

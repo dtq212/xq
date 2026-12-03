@@ -50,15 +50,19 @@ class TacTuBaoThu:
                             canhbao(self.moitruong, noidung)
                             baosuco(self.moitruong, "vatpham", noidung, giancach = 1800.)
 
-                if is_dutrungthanh and not self.moitruong.get_is_datrieuhoibaothugiangho() and not self._is_chotrieuhoilaibaothugiangho() and self.moitruong.get_idbandohientai() in BANDOKHONGPKs and time.time() - self._thoidiemtudongtrieuhoibaothugiangho > 1. and self.moitruong.get_idtuthenhanvat() == TUTHENHANVAT_DUNGIM and time.time() - self._thoidiemtamngungdichuyensudungkynang > 0. and not self.moitruong.get_is_dangvankhi():
+                # Đang đánh (vừa dùng kỹ năng trong GIANCACHNGUNGDANHTRIEUHOIBAOTHU giây) thì không triệu hồi: chiêu kế tiếp sẽ ngắt vận khí
+                is_vuadanh = time.time() - self.moitruong._thoidiemsudungkynanggannhat < GIANCACHNGUNGDANHTRIEUHOIBAOTHU
+                if is_dutrungthanh and not is_vuadanh and not self.moitruong.get_is_datrieuhoibaothugiangho() and not self._is_chotrieuhoilaibaothugiangho() and self.moitruong.get_idbandohientai() in BANDOKHONGPKs and time.time() - self._thoidiemtudongtrieuhoibaothugiangho > 1. and self.moitruong.get_idtuthenhanvat() == TUTHENHANVAT_DUNGIM and time.time() - self._thoidiemtamngungdichuyensudungkynang > 0. and not self.moitruong.get_is_dangvankhi():
                     if self.moitruong.action_trieuhoibaothu(iddoituongbaothugiangho, delay = 0.0):
                         self._thoidiemtudongtrieuhoibaothugiangho = time.time()
+                        self.moitruong._inlog(f"[BẢO THÚ] Triệu hồi {self.moitruong.get_tendoituongbaothugiangho()}"
+                                              f" (khí huyết {self.moitruong.get_phantramsinhlucconlaibaothugiangho():.0f}%)")
 
                 break
 
     def action_tudongeptinhnguyendon(self):
         # Ép Tinh Nguyên Đơn vào bảo thú giang hồ (người dùng 2026-11-25, acc Thỏ / Ngốc / Gạ mới thu nhận): trong túi có Tinh Nguyên Đơn
-        # thì "pet <id bảo thú># fuse_yy <id đơn>#" (lệnh cũ trong loop_xq.py) tới khi bảo thú đủ SOKYNANGBAOTHUEPTINHNGUYENDON kỹ năng
+        # thì "pet <id bảo thú># fuse_yy <id đơn>#" (lệnh cũ trong loop_xq.py) tới khi bảo thú đủ _sokynangbaothueptinhnguyendon kỹ năng (chỉnh ở giao diện)
         # bất kỳ, sau này người dùng tự ép Tinh Nguyên Đơn kỹ năng chuẩn. Đủ số kỹ năng thì thôi hẳn, không ép đè.
         # Ép có lúc thêm ô kỹ năng, có lúc THAY một kỹ năng cũ (log 342/347/364 2026-11-25: 2 kỹ năng "Kháng và Nội Công, Độc Nha" ép
         # Miễn Nhiễm Trầm Mặc ra "Kháng và Nội Công, Miễn Nhiễm Trầm Mặc", vẫn 2) => thay cũng là lệnh có tác dụng, ép tiếp.
@@ -118,7 +122,7 @@ class TacTuBaoThu:
                     return
             self._eptinhnguyendontruoc = None
 
-        if sokynang >= SOKYNANGBAOTHUEPTINHNGUYENDON:
+        if sokynang >= self._sokynangbaothueptinhnguyendon:
             return
         tenkynangcos = [t for t in [self.moitruong.get_tenkynangbaothugiangho(0)] + tenkynangs if t]
         iddoituongvatpham = self._timtinhnguyendonduocep(iddoituongbaothu, tenkynangcos)
@@ -252,6 +256,9 @@ class TacTuBaoThu:
 
                         is_muctieutancongduoc = bool(diachimuctieu) and self.moitruong.get_is_cothetancong(diachimuctieu) and self.moitruong.get_khoangcach(diachimuctieu) <= KHOANGCACHTOANMANHINH
                         iddoituongnhanvatmuctieu = self.moitruong.get_iddoituong(diachimuctieu) if is_muctieutancongduoc else 0
+                        if iddoituongnhanvatmuctieu and self.get_is_giucuachientruong():
+                            # Chiến trường đứng cửa chờ boss cuối ra: đệ theo sau, không lao vào đánh boss trong căn cứ
+                            iddoituongnhanvatmuctieu = 0
                         self._keobaothutheo(iddoituongbaothu, idbandohientaidoituongbaothu == idbandohientai, khoangcach, iddoituongnhanvatmuctieu)
 
                         if idbandohientaidoituongbaothu == idbandohientai:
@@ -284,48 +291,42 @@ class TacTuBaoThu:
                             # Không spam: mỗi chiêu gửi 1 lần rồi khoá tới khi hồi chiêu xong (_is_kynangbaothudangkhoa); 2 chiêu cách nhau GIANCACHKYNANGBAOTHU;
                             # nhiều cửa sổ: giữ chỗ theo nhóm hiệu ứng trên mục tiêu (KHOAGIUCHO_BAOTHU*), bảo thú khác dùng chiêu nhóm khác
                             # Ngoài mã còn nhận theo tên ô kỹ năng ("Từ Năng", "Đóng", "đốt", "Trói") phòng bản Cao Cấp / bản khác chưa đo. Nội lực bảo thú dưới 60 thì thôi
+                            # Người dùng 03/12: không chỉ ném lên mục tiêu đang chọn. Mỗi chiêu (theo thứ tự ưu tiên trên) chọn mục tiêu ĐẠT
+                            # điều kiện chiêu đó trong số: mục tiêu đang chọn (ưu tiên) rồi người chơi / boss QUAIDUNGKYNANGBAOTHUs khác hợp lệ
+                            # (_kiemtramuctieuhople) trong tầm xa, gần trước. Vd mục tiêu đang chọn vừa bị choáng / đang Đóng Băng / đang cháy
+                            # thì Thiên Cân / Đóng Băng / Thiêu Đốt sang người khác cạnh đó thay vì bỏ lượt. Chỉ chạy khi đang có mục tiêu
+                            # (đang đánh), không tự gây sự lúc bot rảnh
                             diachimuctieu = self.moitruong.get_diachicosothongtinnhanvatmuctieudangchon()
-                            if diachimuctieu and self._is_muctieukynangbaothu(diachimuctieu) and self.moitruong.get_noilucconlaibaothugiangho() >= 60:
-                                # Quái: get_is_cothegaychoang luôn True (chỉ xét người chơi) => đọc hiệu ứng choáng trên quái
-                                if self.moitruong.get_is_nguoichoi(diachimuctieu):
-                                    is_gaychoang = self.moitruong.get_is_cothegaychoang(diachimuctieu)
-                                else:
-                                    is_gaychoang = not self.moitruong.get_is_cohieuungs((HIEUUNGKYNANG_CHOANG,), False, diachimuctieu)
+                            if diachimuctieu and self.moitruong.get_is_nhanvattontai(diachimuctieu) \
+                                    and self.moitruong.get_noilucconlaibaothugiangho() >= 60:
                                 ungviens = []
                                 for i in range(11):
                                     idkn = self.moitruong.get_idkynangbaothugiangho(i)
                                     if not idkn:
                                         continue
                                     ten = unicodedata.normalize("NFC", self.moitruong.get_tenkynangbaothugiangho(i) or "")
-                                    if idkn in (KYNANGBAOTHU_CAOCAPTHIENCAN, KYNANGBAOTHU_THIENCAN) or "Từ Năng" in ten:
-                                        if not is_gaychoang:
-                                            continue
-                                        uutien = 0 if idkn == KYNANGBAOTHU_CAOCAPTHIENCAN or "Cao Cấp" in ten else 1
-                                    elif idkn in (KYNANGBAOTHU_CAOCAPDONGBANG, KYNANGBAOTHU_DONGBANG) or "Đóng" in ten:
-                                        if self._is_dinhdongbang(diachimuctieu):
-                                            continue
-                                        uutien = 2 if idkn == KYNANGBAOTHU_CAOCAPDONGBANG or "Cao Cấp" in ten else 3
-                                    elif idkn in (KYNANGBAOTHU_CAOCAPTHIEUDOT, KYNANGBAOTHU_THIEUDOT) or "đốt" in ten.lower():
-                                        if self._is_dinhthieudot(diachimuctieu):
-                                            continue
-                                        uutien = 6 if idkn == KYNANGBAOTHU_CAOCAPTHIEUDOT or "Cao Cấp" in ten else 7
-                                    elif idkn in (KYNANGBAOTHU_CAOCAPTROICHAN, KYNANGBAOTHU_TROICHAN) or "Trói" in ten:
-                                        if self._is_dinhdongbang(diachimuctieu) or self._is_dinhtrihoan(diachimuctieu):
-                                            continue
-                                        uutien = 8 if idkn == KYNANGBAOTHU_CAOCAPTROICHAN or "Cao Cấp" in ten else 9
-                                    else:
+                                    uutien = self._uutienkynangbaothu(idkn, ten)
+                                    if uutien is None:
                                         continue
                                     if not self._is_kynangbaothudangkhoa(idkn, self.moitruong.get_is_kynangbaothugianghosansang(i)):
                                         ungviens.append((uutien, idkn, ten))
                                 if ungviens and time.time() - self._thoidiemguikynangbaothugannhat >= GIANCACHKYNANGBAOTHU:
-                                    if not is_baothudangogan:
+                                    muctieus = self._laymuctieukynangbaothus(diachimuctieu)
+                                    trangthai_map = {}
+                                    # (ưu tiên, id chiêu, tên, [địa chỉ mục tiêu đạt điều kiện chiêu, theo thứ tự muctieus])
+                                    luachons = []
+                                    for uutien, idkynang, ten in sorted(ungviens):
+                                        dats = [d for d in muctieus if self._is_muctieudatkynangbaothu(uutien, d, trangthai_map)]
+                                        if dats:
+                                            luachons.append((uutien, idkynang, ten, dats))
+                                    if luachons and not is_baothudangogan:
                                         if time.time() - self._thoidiemsudungthaotacbaothugannhat > 0.25:
                                             self._thoidiemsudungthaotacbaothugannhat = time.time()
                                             self.moitruong.action_ralenhbaothutheosau(iddoituongbaothu, delay = 0.)
-                                    else:
-                                        # Theo thứ tự ưu tiên, chiêu đầu tiên mà nhóm hiệu ứng chưa có bảo thú cửa sổ khác giữ chỗ trên mục tiêu này
-                                        idmuctieugiucho = self._get_idmuctieugiucho(diachimuctieu)
-                                        for uutien, idkynang, ten in sorted(ungviens):
+                                    elif luachons:
+                                        # Theo thứ tự ưu tiên chiêu; mỗi chiêu lấy mục tiêu đầu tiên mà nhóm hiệu ứng chưa có bảo thú cửa sổ khác giữ chỗ
+                                        is_daxuly = False
+                                        for uutien, idkynang, ten, dats in luachons:
                                             is_khongche = uutien <= 1
                                             if is_khongche:
                                                 # Cao Cấp choáng 6s, thường 3s, cộng khoảng miễn choáng sau đó
@@ -334,34 +335,43 @@ class TacTuBaoThu:
                                             elif uutien <= 3:
                                                 # Đóng Băng chắc chắn dính (người dùng 28/11) => 1 bảo thú ném, bảo thú khác nhường
                                                 nhom, thoigiangiu = KHOAGIUCHO_BAOTHUDONGBANG, THOIGIANGIUDONGBANGBAOTHU
-                                            elif uutien >= 8:
+                                            elif uutien in (8, 9):
                                                 # Trói Buộc: 1 bảo thú ném, bảo thú khác nhường như Đóng Băng
                                                 nhom, thoigiangiu = KHOAGIUCHO_BAOTHUTROIBUOC, THOIGIANGIUTROIBUOCBAOTHU
                                             else:
+                                                # Thối Dịch (10) cũng không giữ chỗ: tự vệ cho chính mình, đã lọc ở _is_duocdungthoidichbaothu
                                                 # Thiêu Đốt không giữ chỗ (người dùng 28/11: chiêu không chắc trúng thì cứ ném, đừng nhường):
                                                 # mục tiêu chưa cháy (đã lọc ở trên) thì bảo thú nào cũng ném
                                                 nhom, thoigiangiu = None, 0.
-                                            if nhom:
-                                                if time.time() < self._nhombaothudagui_map.get((nhom, idmuctieugiucho), 0.):
-                                                    continue
-                                                if idmuctieugiucho and not self._thugiukynangmuctieu(nhom, idmuctieugiucho, thoigiangiu):
-                                                    continue
-                                            if not self.moitruong.action_sudungkynangbaothu(idkynang, diachimuctieu, delay = 0.):
-                                                if nhom and idmuctieugiucho:
-                                                    self._bogiukynangmuctieu(nhom, idmuctieugiucho)
+                                            for diachichon in dats:
+                                                idmuctieugiucho = self._get_idmuctieugiucho(diachichon)
+                                                if nhom:
+                                                    if time.time() < self._nhombaothudagui_map.get((nhom, idmuctieugiucho), 0.):
+                                                        continue
+                                                    if idmuctieugiucho and not self._thugiukynangmuctieu(nhom, idmuctieugiucho, thoigiangiu):
+                                                        continue
+                                                is_daxuly = True
+                                                if not self.moitruong.action_sudungkynangbaothu(idkynang, diachichon, delay = 0.):
+                                                    if nhom and idmuctieugiucho:
+                                                        self._bogiukynangmuctieu(nhom, idmuctieugiucho)
+                                                    break
+                                                self._kynangbaothudagui_map[idkynang] = {"luc": time.time(), "dahoi": False}
+                                                self._nhombaothudagui_map = {k: v for k, v in self._nhombaothudagui_map.items() if time.time() < v}
+                                                if nhom:
+                                                    self._nhombaothudagui_map[(nhom, idmuctieugiucho)] = time.time() + thoigiangiu
+                                                if not is_khongche and IS_CHANDOANTHIEUDOTBAOTHU:
+                                                    self._chandoanthieudotbaothu = {"diachi": diachichon, "ten": self.moitruong.get_tendoituong(diachichon),
+                                                                                    "truoc": self._mahieuungs(diachichon), "luc": time.time(), "dabao": set()}
+                                                self._thoidiemguikynangbaothugannhat = time.time()
+                                                ghichu = "" if diachichon == diachimuctieu else \
+                                                    f" (không phải mục tiêu đang chọn {self.moitruong.get_tendoituong(diachimuctieu)}, " \
+                                                    f"cách {self.moitruong.get_khoangcachtamdanh(diachichon):.0f} ô)"
+                                                self.moitruong._inlog(f"[BẢO THÚ] Dùng {ten or idkynang} ({idkynang}) lên "
+                                                                      f"{self.moitruong.get_tendoituong(diachichon)}{ghichu}, nội lực bảo thú "
+                                                                      f"{self.moitruong.get_noilucconlaibaothugiangho()}")
                                                 break
-                                            self._kynangbaothudagui_map[idkynang] = {"luc": time.time(), "dahoi": False}
-                                            self._nhombaothudagui_map = {k: v for k, v in self._nhombaothudagui_map.items() if time.time() < v}
-                                            if nhom:
-                                                self._nhombaothudagui_map[(nhom, idmuctieugiucho)] = time.time() + thoigiangiu
-                                            if not is_khongche and IS_CHANDOANTHIEUDOTBAOTHU:
-                                                self._chandoanthieudotbaothu = {"diachi": diachimuctieu, "ten": self.moitruong.get_tendoituong(diachimuctieu),
-                                                                                "truoc": self._mahieuungs(diachimuctieu), "luc": time.time(), "dabao": set()}
-                                            self._thoidiemguikynangbaothugannhat = time.time()
-                                            self.moitruong._inlog(f"[BẢO THÚ] Dùng {ten or idkynang} ({idkynang}) lên "
-                                                                  f"{self.moitruong.get_tendoituong(diachimuctieu)}, nội lực bảo thú "
-                                                                  f"{self.moitruong.get_noilucconlaibaothugiangho()}")
-                                            break
+                                            if is_daxuly:
+                                                break
                 break
         self._is_baothukynangtrieuhoihetnoiluc = is_baothukynangtrieuhoihetnoiluc
         self._is_baothukynangtrieuhoihetsinhluc = is_baothukynangtrieuhoihetsinhluc
@@ -371,6 +381,100 @@ class TacTuBaoThu:
             print(f"[BẢO THÚ THEO SAU] Lỗi: {e}")
             self.moitruong.toadoneobaothu = None
             self.moitruong.baothutheosaugan = None
+
+    def _uutienkynangbaothu(self, idkn, ten):
+        # Thứ tự ưu tiên chiêu chủ động bảo thú giang hồ (nhỏ trước), None = không dùng. Xem chú thích trong action_tudongdieukhienbaothu
+        if idkn in (KYNANGBAOTHU_CAOCAPTHIENCAN, KYNANGBAOTHU_THIENCAN) or "Từ Năng" in ten:
+            return 0 if idkn == KYNANGBAOTHU_CAOCAPTHIENCAN or "Cao Cấp" in ten else 1
+        if idkn in (KYNANGBAOTHU_CAOCAPDONGBANG, KYNANGBAOTHU_DONGBANG) or "Đóng" in ten:
+            return 2 if idkn == KYNANGBAOTHU_CAOCAPDONGBANG or "Cao Cấp" in ten else 3
+        if idkn in (KYNANGBAOTHU_CAOCAPTHIEUDOT, KYNANGBAOTHU_THIEUDOT) or "đốt" in ten.lower():
+            return 6 if idkn == KYNANGBAOTHU_CAOCAPTHIEUDOT or "Cao Cấp" in ten else 7
+        if idkn in (KYNANGBAOTHU_CAOCAPTROICHAN, KYNANGBAOTHU_TROICHAN) or "Trói" in ten:
+            return 8 if idkn == KYNANGBAOTHU_CAOCAPTROICHAN or "Cao Cấp" in ten else 9
+        if idkn == KYNANGBAOTHU_THOIDICHTHUAT or "Thối" in ten:
+            return 10
+        return None
+
+    def _laymuctieukynangbaothus(self, diachimuctieu):
+        # Mục tiêu cho chiêu bảo thú giang hồ: mục tiêu đang chọn trước (như cũ, không xét tầm), rồi người chơi / boss
+        # QUAIDUNGKYNANGBAOTHUs khác hợp lệ để đánh (_kiemtramuctieuhople: đánh được, không ẩn thân, không mới xuất hiện, danh sách
+        # tên, bản đồ không PK...) trong tầm xa của mình (ô vuông), gần trước
+        ketqua = [diachimuctieu] if self._is_muctieukynangbaothu(diachimuctieu) else []
+        tam = self._khoangcachsudungkynangtamxa
+        diachibanthan = self.moitruong.get_diachicosothongtinnhanvat1()
+        khacs = []
+        for diachi in self.moitruong._get_diachidoituongxungquanhs():
+            if diachi == diachimuctieu or diachi == diachibanthan:
+                continue
+            try:
+                if not self._is_muctieukynangbaothu(diachi):
+                    continue
+                khoangcach = self.moitruong.get_khoangcachtamdanh(diachi)
+                if khoangcach > tam or not self._kiemtramuctieuhople(diachi):
+                    continue
+            except Exception:
+                # Đối tượng vừa bị huỷ giữa chừng
+                continue
+            khacs.append((khoangcach, diachi))
+        ketqua.extend(diachi for _, diachi in sorted(khacs, key = lambda t: t[0]))
+        return ketqua
+
+    def _is_muctieudatkynangbaothu(self, uutien, diachi, trangthai_map):
+        # Mục tiêu có đạt điều kiện của chiêu bảo thú (theo nhóm ưu tiên) không. trangthai_map nhớ kết quả đọc hiệu ứng trong 1 lượt
+        tt = trangthai_map.setdefault(diachi, {})
+
+        def _lay(khoa, ham):
+            if khoa not in tt:
+                tt[khoa] = ham()
+            return tt[khoa]
+
+        if uutien <= 1:
+            # Quái: get_is_cothegaychoang luôn True (chỉ xét người chơi) => đọc hiệu ứng choáng trên quái
+            def _gaychoang():
+                if self.moitruong.get_is_nguoichoi(diachi):
+                    return self.moitruong.get_is_cothegaychoang(diachi)
+                return not self.moitruong.get_is_cohieuungs((HIEUUNGKYNANG_CHOANG,), False, diachi)
+            return _lay("gaychoang", _gaychoang)
+        if uutien <= 3:
+            return not _lay("dongbang", lambda: self._is_dinhdongbang(diachi))
+        if uutien in (6, 7):
+            return not _lay("thieudot", lambda: self._is_dinhthieudot(diachi))
+        if uutien in (8, 9):
+            return not _lay("dongbang", lambda: self._is_dinhdongbang(diachi)) and not _lay("trihoan", lambda: self._is_dinhtrihoan(diachi))
+        if uutien == 10:
+            # Đẩy lùi 6 bước: chỉ tự vệ, không đẩy mục tiêu của đồng đội đánh gần (KYNANGBAOTHU_THOIDICHTHUAT)
+            return _lay("thoidich", lambda: self._is_duocdungthoidichbaothu(diachi))
+        return False
+
+    def _is_duocdungthoidichbaothu(self, diachimuctieu):
+        # Thối Dịch Thuật (đẩy lùi 6 bước) chỉ để tự vệ, xem KYNANGBAOTHU_THOIDICHTHUAT
+        if not self.moitruong.get_is_nguoichoi(diachimuctieu):
+            return False
+        if self.moitruong.get_tenmonphai() in MONPHAICANCHIENTHOIDICHs:
+            return False
+        if self.moitruong.get_khoangcachtamdanh(diachimuctieu) > KHOANGCACHTUVETHOIDICHBAOTHU:
+            return False
+        idminh = self.moitruong.get_idnguoichoi()
+        idthanhviens = set(self.moitruong.get_danhsachidnguoichoithanhviennhoms()) - {idminh}
+        if not idthanhviens:
+            return True
+        xm, ym = self.moitruong.get_toado(diachimuctieu)
+        for diachi, idnguoichoi in self.moitruong.get_idnguoichoixungquanh_map().items():
+            if idnguoichoi not in idthanhviens:
+                continue
+            x, y = self.moitruong.get_toado(diachi)
+            if max(abs(x - xm), abs(y - ym)) > KHOANGCACHDONGDOITHOIDICHBAOTHU:
+                continue
+            monphai = self.moitruong.get_tenmonphai(diachi)
+            if monphai is None or monphai in MONPHAICANCHIENTHOIDICHs:
+                if time.time() - self._thoidiemlogbothoidichbaothu >= 10.:
+                    self._thoidiemlogbothoidichbaothu = time.time()
+                    self.moitruong._inlog(f"[BẢO THÚ] Không dùng Thối Dịch lên {self.moitruong.get_tendoituong(diachimuctieu)}: đồng đội "
+                                          f"{self.moitruong.get_tendoituong(diachi)} ({monphai or 'chưa biết phái'}) cách mục tiêu "
+                                          f"{max(abs(x - xm), abs(y - ym))} ô")
+                return False
+        return True
 
     def _mahieuungs(self, diachi):
         # Tập mã hiệu ứng đang có trên đối tượng (đọc thẳng bảng hiệu ứng, bỏ bộ nhớ đệm)

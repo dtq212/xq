@@ -318,6 +318,9 @@ THOIGIANBAONHOMTHIEU = 120.
 # nhóm về trong KHOANGCACHTHANHVIENVAO ô quanh mình mới nói chuyện (chờ mãi, quá THOIGIANBAONHOMTHIEU giây thì báo)
 KHOANGCACHTRUONGNHOMTOINPC = 8.
 KHOANGCACHTHANHVIENVAO = 5.
+# ...và thành viên phải đứng im (không tư thế chạy, toạ độ không đổi) chừng này giây: 02/12 09:36:13 thành viên cuối vừa chạy vào 5 ô là
+# trưởng nhóm 342 nói chuyện ngay, 364 còn đi nốt 2 bước (go 218,64 / 220,66 lúc vận khí) => ngắt vận khí, 20s sau phải nói chuyện lại
+THOIGIANTHANHVIENDUNGIM = 1.5
 # Tiến độ trong phó bản (bước từng tầng, đã hoàn thành chưa) lưu ra _internal/tiendophoban.json: bật lại bot khi đang đứng trong phó bản
 # thì làm tiếp từ bước đã lưu (không thì làm lại từ boss đầu, boss đã chết phải chờ THOIGIANCHOBOSS mỗi con, boss cuối chờ mãi). Lưu quá
 # chừng này giây thì bỏ (phó bản cũ)
@@ -376,6 +379,16 @@ class TacTuLangLySon:
         if not ten:
             return ()
         return ten if isinstance(ten, tuple) else (ten,)
+
+    def get_neobosslanglyson(self):
+        # Đang đánh / chờ ở chỗ boss (bước "danh"): (x, y) chỗ thấy boss lần cuối, chưa thấy thì toạ độ cấu hình; không thì None.
+        # "Tìm mục tiêu chung" bỏ quái người khác thấy xa chỗ này quá KHOANGCACHROIBOSS ô: 02/12 09:43 342 chờ Tư Tà hiện ở (61, 133),
+        # bị kéo đi tới quái ở (77, 159) rồi _danhboss gọi quay lại, dao động ~47s mới đủ 30s đứng gần
+        s = self._langlyson
+        if not s or s.get("chedodoc") not in ("danhquai", "cho") or not isinstance(s.get("boss"), dict):
+            return None
+        toado = s["boss"].get("vitri") or s["boss"].get("toado")
+        return tuple(toado[:2]) if toado else None
 
     def get_is_langlysonchothanhvien(self):
         # Trưởng nhóm đang chờ đủ thành viên trước boss cuối: báo qua shared_data để thành viên theo sau cũng không đánh
@@ -873,25 +886,35 @@ class TacTuLangLySon:
         return True
 
     def _is_thanhviengannpc(self, s):
-        # Mọi thành viên trong nhóm phải đứng trong KHOANGCACHTHANHVIENVAO ô quanh mình (trưởng nhóm, đã tới NPC) thì mới vận khí vào
+        # Mọi thành viên trong nhóm phải đứng trong KHOANGCACHTHANHVIENVAO ô quanh mình (trưởng nhóm, đã tới NPC) và đứng im
+        # THOIGIANTHANHVIENDUNGIM giây thì mới vận khí vào (thành viên đi là ngắt vận khí cả nhóm)
         moitruong = self.moitruong
         now = time.time()
         idminh = moitruong.get_idnguoichoi()
         xas = []
+        dungims = s.setdefault("dungimtv", {})  # ID -> (toạ độ, lúc bắt đầu đứng ở toạ độ đó)
         for idtv in moitruong.get_danhsachidnguoichoithanhviennhoms() or ():
             if not idtv or idtv == idminh:
                 continue
             diachi = moitruong.action_timkiemnhanvat(idnguoichoi = idtv)
             kc = moitruong.get_khoangcach(diachi) if diachi else None
+            ten = self._laytencungmay(idtv) or f"ID {idtv}"
             if kc is None or kc > KHOANGCACHTHANHVIENVAO:
-                ten = self._laytencungmay(idtv) or f"ID {idtv}"
+                dungims.pop(idtv, None)
                 xas.append(f"{ten} ({'chưa thấy' if kc is None else f'{kc:.0f} ô'})")
+                continue
+            toado = tuple(moitruong.get_toado(diachi))
+            if moitruong.get_idtuthenhanvat(diachi) == TUTHENHANVAT_DICHUYEN or (dungims.get(idtv) or (None,))[0] != toado:
+                dungims[idtv] = (toado, now)
+            if now - dungims[idtv][1] < THOIGIANTHANHVIENDUNGIM:
+                xas.append(f"{ten} (đang đi)")
         if not xas:
+            s.pop("dungimtv", None)
             return True
         if not s.get("lucchogan"):
             s["lucchogan"] = now
-            self._logpb(s, f"Chờ thành viên tới gần NPC rồi mới vận khí vào: {', '.join(xas)}")
-        s["trangthai"] = f"vào {self._tenpb(s)}: chờ thành viên tới gần (≤{KHOANGCACHTHANHVIENVAO:.0f} ô): {', '.join(xas)}"
+            self._logpb(s, f"Chờ thành viên tới gần NPC và đứng im rồi mới vận khí vào: {', '.join(xas)}")
+        s["trangthai"] = f"vào {self._tenpb(s)}: chờ thành viên tới gần (≤{KHOANGCACHTHANHVIENVAO:.0f} ô) đứng im: {', '.join(xas)}"
         if now - s["lucchogan"] > THOIGIANBAONHOMTHIEU:
             self._baolanglyson(s, f"chogan|{s['sovong']}|{int(s['lucchogan'])}",
                                f"⚠️ {self._tenpb(s)}: chờ {int(THOIGIANBAONHOMTHIEU)}s thành viên chưa tới gần NPC: {', '.join(xas)}")
@@ -1040,6 +1063,7 @@ class TacTuLangLySon:
         boss = s["boss"]
         if not boss or boss["ten"] != tenboss:
             boss = s["boss"] = {"ten": tenboss, "luctoi": 0., "lucthay": 0.}
+        boss["toado"] = (x, y)
         now = time.time()
         diachi = self._timbosssong(tenboss)
         if diachi:
@@ -1056,8 +1080,10 @@ class TacTuLangLySon:
             if now - boss["lucgan"] > THOIGIANBOSSBIENMAT:
                 return "đã giết", None
             # Đang đếm THOIGIANBOSSBIENMAT giây ở chỗ thấy boss lần cuối: đứng đây (boss chết xa toạ độ cấu hình, từng rơi xuống "tới đánh"
-            # chạy về toạ độ cấu hình, ra xa > KHOANGCACHTOIBOSS là mất mốc đếm, quay lại, rồi lại chạy đi... mãi không sang bước)
-            s["chedo"] = "danhquai"
+            # chạy về toạ độ cấu hình, ra xa > KHOANGCACHTOIBOSS là mất mốc đếm, quay lại, rồi lại chạy đi... mãi không sang bước).
+            # Chế độ "cho" (không chọn quái, đứng yên) chứ không "danhquai": 02/12 09:41 342 xong Tư Tà (63, 132), danhquai để "Tìm mục tiêu
+            # chung" kéo đi tới quái cửa sổ khác thấy ở (67, 158), ra quá 6 ô mất mốc, quay lại... dao động ~4s/lần mãi
+            s["chedo"] = "cho"
             s["trangthai"] = f"{laytenbando(idbando)}: không còn thấy {_tenboss(tenboss)} ở ({xboss}, {yboss}), chờ xác nhận đã giết"
             return None, None
         khoangcach = moitruong.get_khoangcachdiem(x, y)

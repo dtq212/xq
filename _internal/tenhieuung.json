@@ -7,6 +7,10 @@
   "mota": "",
   "ten": "Gia tăng 5％ Khí Huyết"
  },
+ "1810": {
+  "mota": "",
+  "ten": "Gia tăng 5％ Thân Thủ"
+ },
  "1811": {
   "mota": "",
   "ten": "Gia tăng 5％ Ngoại Kháng"
@@ -42,6 +46,10 @@
  "2614": {
   "mota": "Ngoại Kháng giảm 40 điểm.",
   "ten": "Thấu Cốt Đinh"
+ },
+ "2616": {
+  "mota": "Mỗi lần giảm 70 điểm Pháp Lực.",
+  "ten": "Hấp Tinh Ma Châm"
  },
  "298": {
   "mota": "",

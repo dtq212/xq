@@ -166,6 +166,9 @@ class LoopChinh:
         if not self.moitruong.get_is_nhanvattontai():
             return
 
+        # Đo độ đồng bộ giữa các bot (dodongbo_xq): ghi cả lúc đang tạm ngưng
+        self.tactu.ghisukiendongbo()
+
         if self.tactu.get_is_dangtamngung():
             return
 

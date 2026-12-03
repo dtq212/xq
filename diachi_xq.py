@@ -52,6 +52,9 @@ CHUKY = {
     "HAMXOAHIEUUNG": ("ma", "8B D1 53 8B 5C 24 08", 0, 0x219e0),  # thiscall (ecx = đối tượng, 1 tham số = thứ tự ô, ret 4): xoá 1 ô hiệu ứng, dồn các ô sau lên, giảm số lượng +0x2EE8
     "VA_THEMHIEUUNGGOI": ("ma", "3B C1 0F 85 ?? ?? ?? ?? 83 F9 14", 8, 0x531e),  # gói nhiều hiệu ứng, chưa có thì thêm: cmp ecx,0x14; je thoát hàm (9 byte), ebx = đối tượng, edi = vị trí hiệu ứng, bỏ qua -> +0xB3 (xq+0x53D1)
     "VA_THEMHIEUUNGMINH1": ("ma", "8B 81 E8 2E 00 00 83 F8 14", 6, 0x4e73),  # thêm hiệu ứng của mình: cmp eax,0x14; je (9 byte), ecx = mình, esi = vị trí hiệu ứng, bỏ qua = đích je
+    "VA_BANGMAHIEUUNGDAYGOI": ("ma", "33 FF B8 ?? ?? ?? ?? 83 38 00 74 10 83 C0 04 47 3D ?? ?? ?? ?? 7C F0 E9", 0x17, 0x5134),  # bảng mã hiệu ứng 50 ô hết ô trống (gói nhiều hiệu ứng): jmp rel32 5 byte, edi = ô, ebp = mã, ô trống -> +5
+    "VA_BANGMAHIEUUNGDAYMINH1": ("ma", "33 F6 B8 ?? ?? ?? ?? 39 18 74 10 83 C0 04 46 3D ?? ?? ?? ?? 7C F1 E9", 0x16, 0x4cb2, (0, 2)),  # như trên, hiệu ứng của mình: esi = ô, edi = mã, ebx = 0
+    "VA_BANGMAHIEUUNGDAYMINH2": ("ma", "33 F6 B8 ?? ?? ?? ?? 39 18 74 10 83 C0 04 46 3D ?? ?? ?? ?? 7C F1 E9", 0x16, 0x7347, (1, 2)),  # như trên, hiệu ứng của mình (bản 2)
     "VA_THEMHIEUUNGMINH2": ("ma", "83 B9 E8 2E 00 00 14", 0, 0x751f),  # thêm hiệu ứng của mình (bản 2): cmp [ecx+0x2EE8],0x14; je (13 byte), ecx = mình, esi = vị trí hiệu ứng, bỏ qua = đích je
     "HAMNHACNEN": ("ma", "83 C4 34 C3 90 6A FF", 5, 0x940f0),  # cdecl (cờ 1 byte): 0 dừng nhạc nền, 1 phát nhạc bản đồ hiện tại nếu cờ nhạc [TG + TG_CAIDATTROCHOI] + 0x1EC > 0
     "VA_GHIMUCTIEU2": ("ma", "8B 04 95 ?? ?? ?? ?? 83 B8 F0 00 00 00 03 0F 8D ?? ?? ?? ?? A3 ?? ?? ?? ??", 20, 0xa20f0),  # mov [MUCTIEUDANGCHON2], eax

@@ -1,6 +1,7 @@
 # Tự động đánh Đoạt Bảo Mã Tặc (hoạt động 10h, 14h, 18h, 22h thứ 4, 5, 7, chủ nhật; bật tay trên giao diện, chạy tới khi bấm dừng).
-# Mỗi nhân vật đi riêng, phải ở nhóm chỉ có mình: tới gần Mã Tặc thì rời nhóm có người khác / lập nhóm 1 người
-# ("team + <ID mình>"), Tổ đội tự động nghỉ suốt lúc đang bật; dừng thì rời nhóm 1 người đã lập cho Tổ đội tự động gom lại. Bản đồ có Mã Tặc ngẫu nhiên mỗi lần: người dùng tự nhập, hoặc bot đọc tin hệ thống
+# Mỗi nhân vật đi riêng, phải ở nhóm chỉ có mình: mặc định vẫn theo Tổ đội tự động như thường; gặp Mã Tặc mới rời nhóm có người
+# khác / lập nhóm 1 người ("team + <ID mình>"), Tổ đội tự động nghỉ tới khi ra khỏi phó bản (get_is_matacgiunhom); xong con đó / dừng
+# thì rời nhóm 1 người đã lập cho Tổ đội tự động gom lại. Bản đồ có Mã Tặc ngẫu nhiên mỗi lần: người dùng tự nhập, hoặc bot đọc tin hệ thống
 # "Nghe nói có một đám Đoạt Bảo Mã Tặc đã xuất hiện tại Bờ Vô Định Hà, Vô Định Hà 1, ... !" (báo đúng giờ bắt đầu) rồi tự điền.
 # Bật ô "Tự bật khi có tin" thì tin đó cũng là lúc tự bắt đầu (nhân vật đang rảnh: không làm sư môn / phó bản / giao đồ...).
 # Mỗi vòng:
@@ -36,6 +37,9 @@ SOLANTHUVAOMATAC = 3
 BOQUAMATAC = 120.
 # Rời nhóm / lập nhóm 1 người: mỗi lần cách nhau ít nhất chừng này giây (chờ máy chủ cập nhật nhóm)
 GIANCACHLAPNHOMMATAC = 3.
+# Chỉ khi gặp Mã Tặc mới giữ nhóm 1 người (Tổ đội tự động nghỉ): từ lúc thấy NPC tới khi ra khỏi phó bản. Thấy NPC rồi mất dấu (người
+# khác giành / đi khuất) quá chừng này giây thì thôi giữ, rời nhóm 1 người cho Tổ đội tự động gom lại như thường (người dùng dặn 2026-12-03)
+GIUNHOMSAUTHAYMATAC = 15.
 # Đi dò: tới cách điểm chừng này ô là tới, quá THOIGIANMOIDIEMMATAC giây chưa tới (kẹt) thì sang điểm kế
 KHOANGCACHTOIDIEMMATAC = 3.
 THOIGIANMOIDIEMMATAC = 25.
@@ -99,6 +103,28 @@ class TacTuMaTac:
     def get_is_dangmatac(self):
         return bool(self._matac)
 
+    def get_is_matacgiunhom(self):
+        # Đã gặp Mã Tặc (thấy NPC gần đây / đã chọn Khiêu chiến / đang trong phó bản): bot tự lo nhóm 1 người, Tổ đội tự động nghỉ.
+        # Còn lại (đang đi tìm) Tổ đội tự động chạy như thường
+        s = self._matac
+        return bool(s) and bool(s["davao"] or s["lucchon"] or time.time() - s.get("lucthay", 0.) < GIUNHOMSAUTHAYMATAC)
+
+    def _tranhommatac(self, s, lydo):
+        # Thôi giữ nhóm: nhóm 1 người mình lập thì rời (giải tán) để Tổ đội tự động gom lại như cũ -> True khi đã rời
+        if not s.get("dalapnhom"):
+            return False
+        s["dalapnhom"] = False
+        moitruong = self.moitruong
+        if not moitruong.get_is_dangnamtrongnhom():
+            return False
+        idtoi = moitruong.get_idnguoichoi()
+        if not all(i == idtoi for i in moitruong.get_danhsachidnguoichoithanhviennhoms() or () if i):
+            # Có người vào nhóm rồi (Tổ đội tự động đã gom): giữ nguyên
+            return False
+        self._logmt(f"{lydo}: rời nhóm 1 người cho Tổ đội tự động gom lại")
+        moitruong.action_thoatkhoinhom()
+        return True
+
     def get_is_matacdichuyen(self):
         # Đang tự lo đi lại / tìm NPC ngoài phó bản: không chọn quái dọc đường
         return bool(self._matac) and self._matac["chedo"] == "dichuyen"
@@ -109,7 +135,7 @@ class TacTuMaTac:
 
     def get_is_trongphobanmatac(self):
         # Đang ở trong phó bản Đoạt Bảo Mã Tặc: bot đang đánh Mã Tặc, hoặc tên bản đồ game có "Mã Tặc" (vào tay không qua bot).
-        # Phó bản này chết không hỏng pháp bảo => không tháo / đổi Thượng Phương Bảo Kiếm khi máu thấp (người dùng dặn 2026-11-25)
+        # Phó bản này chết không hỏng pháp bảo => không tháo / đổi Thượng Phương Hàm Ngư khi máu thấp (người dùng dặn 2026-11-25)
         return self.get_is_matacdanhquai() or TENPHOBANMATAC in chuanhoaten(self.moitruong.get_tenbandogame() or "")
 
     def get_trangthaimatac(self):
@@ -128,9 +154,7 @@ class TacTuMaTac:
             setattr(self, thuoctinh, giatri)
         if s and s["sovong"]:
             thongbao += f" (giết {s['sovong']} con)"
-        if s and s.get("dalapnhom") and self.moitruong.get_is_dangnamtrongnhom():
-            # Nhóm 1 người mình lập: rời (giải tán) để Tổ đội tự động gom lại như cũ
-            self.moitruong.action_thoatkhoinhom()
+        if s and self._tranhommatac(s, "Dừng"):
             thongbao += ", rời nhóm 1 người"
         self._logmt(thongbao)
         self._ketquamatac = f"{time.strftime('%H:%M')} {thongbao}"
@@ -224,10 +248,13 @@ class TacTuMaTac:
                 and not self._timdoituongmatac(is_npc = False)[0]:
             # Giết xong hệ thống đưa về chỗ cũ (hoặc chết / rớt ra): xong vòng, tìm con khác
             s["sovong"] += 1
-            s.update(davao = False, ngoai = None, do = None, hoithoai = None, solandotrong = 0)
+            s.update(davao = False, ngoai = None, do = None, hoithoai = None, solandotrong = 0, lucthay = 0.)
             self._logmt(f"Ra khỏi phó bản: xong con thứ {s['sovong']}, tìm con khác")
         if s["davao"]:
             return self._danhmatac(s, idbando)
+        if not self.get_is_matacgiunhom() and s.get("dalapnhom"):
+            # Xong con đó / mất dấu Mã Tặc: trả nhóm cho Tổ đội tự động, gặp con khác mới lập lại
+            self._tranhommatac(s, "Không còn giữ Mã Tặc")
         s["chedo"] = "dichuyen"
         return self._timmatac(s, idbando)
 
@@ -302,6 +329,9 @@ class TacTuMaTac:
                 self._logmt(f"Dò hết {laytenbando(idbando)} không thấy {TENMATAC}, sang {laytenbando(bandos[s['ibando']])}")
             return yeucau
         s["solandotrong"] = 0
+        if not self.get_is_matacgiunhom():
+            self._logmt(f"Gặp {TENMATAC} (id {idnpc:x}): Tổ đội tự động nghỉ, chuyển sang nhóm 1 người")
+        s["lucthay"] = time.time()
         s["trangthai"] = f"con thứ {s['sovong'] + 1}: nói chuyện {TENMATAC} (id {idnpc:x})"
         # Chỉ Khiêu chiến được khi ở nhóm 1 người: lo nhóm trong lúc đi tới, tới nơi mà chưa xong thì đứng chờ
         if not self._is_nhommotnguoimatac(s) and moitruong.get_khoangcach(diachinpc) <= KHOANGCACHNOICHUYENMATAC:

@@ -1289,14 +1289,12 @@ class TacTuCatKho:
 
         if viec["buocgop"] == "rut":
             # Mọi chồng chưa đầy của mã trong lô (không xét còn bớt được chồng không: rút dở còn 1 chồng ở kho thì vẫn phải rút nốt).
-            # Túi còn >= 2 ô thì rút được mọi chồng (tràn thì sang 1 ô mới, vẫn chừa 1 ô); còn 1 ô thì chỉ rút chồng gộp trọn vào
-            # chồng đang giữ
-            def chotrong(ma, ten):
-                toida = self._get_soluongxepchongtoida(ten)
-                return sum(toida - g["sl"] for g in giu if g["ma"] == ma)
+            # Chỉ rút khi túi còn >= 2 ô (chừa 1 ô). Trước đây túi 0-1 ô vẫn rút chồng "gộp trọn vào chồng đang giữ", nhưng game
+            # không gộp (Gạ 364 2026-12-03: Tinh Thạch rút ra mỗi chồng 1 ô, túi đầy rồi vẫn rút tiếp từng chồng, mỗi chồng gửi 3 lần
+            # không ăn suốt hơn 1 phút) => hết chỗ thì sang cất
             chos = sorted((r, o) for r in ruongs for o, (ten, sl, ma) in enumerate(ruongs[r])
                           if ma in viec["logop"] and sl > 0 and (r, o) not in viec["khongrut"]
-                          and sl < self._get_soluongxepchongtoida(ten) and (sotrong >= 2 or sl <= chotrong(ma, ten)))
+                          and sl < self._get_soluongxepchongtoida(ten)) if sotrong >= 2 else []
             if chos:
                 o = next((o for r, o in chos if r == hientai), None)
                 if o is None:
@@ -1437,6 +1435,9 @@ class TacTuCatKho:
         self._logsapxepkho(f"{cho['lenh']} gửi {cho['solan']} lần không ăn")
         if cho["loai"] == "-":
             viec["khongrut"].add((cho["ruong"], cho["o"]))
+            if viec["pha"] == "t_gop":
+                # Rút không ăn (thường do túi đầy theo máy chủ dù bot đếm còn ô): thôi rút lô này, cất lại những gì đang giữ
+                viec["buocgop"] = "cat"
         else:
             mon = cho["giu"]
             mon["loi"] = mon.get("loi", 0) + 1

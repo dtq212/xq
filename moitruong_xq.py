@@ -128,6 +128,11 @@ OFFSET_HANTUIHANHTRANG = 0x164
 KICHTHUOCHANTUIHANHTRANG = 0x12C
 # Trong ô kỹ năng, tính từ chỗ chứa id (KN_ID): cờ đã học (3 = đã học, 0 = chưa học), xem MoiTruong.get_is_kynangdahoc
 OFFSET_KYNANGDAHOC = 0x1C
+# Số hàng bảng kỹ năng (14 ô mỗi hàng, mỗi hàng 0x1DF8 = 14 x KN_KICHTHUOC): client tự duyệt đúng 64 hàng (xq+0x25D5 "cmp edi, 0x40",
+# xq+0x8A0F cũng vậy). Số dòng kỹ năng mỗi nhân vật không cố định (dòng cường hoá có / không: Vân Mộng Cốc Thk 354 có thêm dòng Cường Hoá
+# Ngoại Công nên dòng trận xuống hàng thứ 7, Lầy 1451 không có; trước đây bot chỉ đọc 6 hàng => Thk coi như chưa học trận, đo 2026-12-02)
+# => đọc đủ như client, không đoán số hàng. Cả bảng ~478KB nên chỉ đọc 1 lần / THOIGIANNHOBANGKYNANG giây (_get_bangkynang)
+SOHANGBANGKYNANG = 64
 # Bảng vị trí kỹ năng đã học đọc lại sau chừng này giây
 THOIGIANNHOBANGKYNANG = 2.
 # Lưới vật cản của bản đồ hiện tại trong [thông tin game] (client tra ở xq + 0x4998F0, hàm tìm đường cục bộ gọi cho từng ô):
@@ -334,6 +339,8 @@ class MoiTruong:
         self._tieuhaokynang_cache = {}
         # Bảng {id kỹ năng đã học: vị trí} (_get_bangvitrikynangdahoc) và lúc đọc
         self._bangvitrikynangdahoc = {}
+        # Bảng {id kỹ năng (cả chưa học): vị trí} đọc cùng lúc (get_vitrikynangtheoid)
+        self._bangvitrikynang = {}
         self._thoidiemdocbangkynang = 0.
         # Đích đi theo ô gần nhất (action_dichuyenoo): còn đang đi tới đích này thì không ghi lại chuỗi
         self._dichdioogannhat = None
@@ -529,9 +536,13 @@ class MoiTruong:
         self._hieuungdaxoa_map = {}
         self._diachihieuungdaxoa = None
         self._diachixoahieuung = None
+        # Vùng của hook thu hồi ô bảng mã hiệu ứng (+0x40 số lần thu hồi, +0x44 tổng ô đã thu hồi), xem action_thietlaphookthuhoimahieuung
+        self._vungthuhoimahieuung = None
+        self._solanthuhoimahieuung_dalog = 0
         self._thoidiemsoluonghieuungbangkhonggannhat_map = {}
-        # {vị trí trong bảng hiệu ứng của game: id hiệu ứng} (bảng tĩnh trong xq.exe, đọc 1 lần là đủ)
-        self._idhieuungtheovitri_map = {}
+        # Ảnh chụp bảng mã hiệu ứng 50 ô của game (ô -> mã): (thời điểm đọc, tuple mã). KHÔNG nhớ vĩnh viễn: hook thu hồi ô
+        # (action_thietlaphookthuhoimahieuung) cấp lại ô cho mã khác, nên đọc lại sau THOIGIANNHOBANGHIEUUNG giây
+        self._bangmahieuung_cache = (0., ())
         # Ảnh chụp bảng địa chỉ đối tượng xung quanh, chụp lại mỗi khi một vòng quét bắt đầu từ ô 0
         self._bangdiachidoituongs = ()
         # {địa chỉ đối tượng: (thời điểm đọc, tên)}
@@ -2357,6 +2368,150 @@ class MoiTruong:
         if ketqua:
             self._inlog("[HIỆU ỨNG] đã vá 3 chỗ thêm hiệu ứng: bảng của mình >= {} ô thì không nhận {}; gói nhiều hiệu ứng đầy 20 chỉ bỏ "
                         "hiệu ứng đó, không bỏ cả gói".format(NGUONGDONBANGHIEUUNG, ", ".join(ten for _, ten in HIEUUNGBOKHIDAYs)))
+        return ketqua
+
+    def action_thietlaphookthuhoimahieuung(self):
+        # Bảng mã hiệu ứng 50 ô (SOOBANGMAHIEUUNG) client không bao giờ trả ô: đủ 50 mã từng gặp thì mã mới không có ô, gói hiệu ứng bị bỏ
+        # luôn phần còn lại => buff của mình mất icon (máy chủ vẫn giữ). Vá 3 chỗ "tìm ô trống không ra" (jmp rel32 5 byte): ngay trên
+        # luồng chính của client (không tranh chấp với gói tin), đánh dấu ô đang được dùng bởi mình + mọi đối tượng trong BANGDOITUONG
+        # (400 ô như vòng tìm đối tượng của gói hiệu ứng xq+0x542F) + ô Đội ngũ đi theo [xq+0x372864]+0x165C, xoá mã các ô còn lại rồi
+        # tìm ô trống lần nữa: có thì nhảy vào nhánh "đã có ô" của game (nạp lại hình icon theo mã mới), không thì về nhánh đầy như cũ.
+        # Vùng: +0 đánh dấu 64 byte, +0x40 số lần thu hồi, +0x44 tổng ô đã thu hồi, +0x80 hàm thu hồi, +0x180/+0x200/+0x280 kịch bản
+        # 3 chỗ vá (đích "đầy" gốc lưu ở kịch bản + 0x7C cho lần chạy bot sau).
+        # (tên hằng, thanh ghi số ô của chỗ đó; nhánh "đã có ô" = ngay sau jmp)
+        dschovas = [
+            ("VA_BANGMAHIEUUNGDAYGOI", "edi"),
+            ("VA_BANGMAHIEUUNGDAYMINH1", "esi"),
+            ("VA_BANGMAHIEUUNGDAYMINH2", "esi"),
+        ]
+        try:
+            vung = self.tientrinh.allocate(0x300)
+        except Exception:
+            return False
+        danhdau = vung
+        bangma = self.diachixq + DC.BANGHIEUUNG
+        bangdt = self.diachixq + DC.BANGDOITUONG
+        # Ô Đội ngũ đi theo (mã 11 / 0x17AD) game lưu riêng: lấy con trỏ từ lệnh "mov eax, [con trỏ]; mov [eax+0x165C], esi" ngay trước
+        # chỗ vá MINH1 (xq+0x4C88), không khớp thì bỏ qua đánh dấu này
+        madoingu = ""
+        try:
+            chodoingu = self.diachixq + DC.VA_BANGMAHIEUUNGDAYMINH1 - 0x2A
+            mdn = read_bytes(self.tientrinh, chodoingu, 11)
+            if mdn[0] == 0xA1 and mdn[5:11] == bytes.fromhex("89 B0 5C 16 00 00"):
+                madoingu = f"""
+                mov eax, dword ptr [{hex(struct.unpack('<I', mdn[1:5])[0])}]
+                test eax, eax
+                je hetdn
+                mov eax, dword ptr [eax + 0x165c]
+                cmp eax, {hex(SOOBANGMAHIEUUNG)}
+                jae hetdn
+                mov byte ptr [eax + {hex(danhdau)}], 1
+            hetdn:
+                """
+        except Exception:
+            pass
+        asm_thuhoi = f"""
+            pushad
+            mov edi, {hex(danhdau)}
+            mov ecx, 0x40
+            xor eax, eax
+            rep stosb
+            mov esi, dword ptr [{hex(self.diachixq + DC.NHANVAT)}]
+            call danhdaudt
+            mov ebx, {hex(bangdt)}
+        lapdt:
+            mov esi, dword ptr [ebx]
+            call danhdaudt
+            add ebx, 4
+            cmp ebx, {hex(bangdt + 400 * 4)}
+            jb lapdt
+            {madoingu}
+            xor ecx, ecx
+        lapgiai:
+            cmp byte ptr [ecx + {hex(danhdau)}], 0
+            jne giu
+            cmp dword ptr [ecx * 4 + {hex(bangma)}], 0
+            je giu
+            mov dword ptr [ecx * 4 + {hex(bangma)}], 0
+            inc dword ptr [{hex(vung + 0x44)}]
+        giu:
+            inc ecx
+            cmp ecx, {hex(SOOBANGMAHIEUUNG)}
+            jb lapgiai
+            inc dword ptr [{hex(vung + 0x40)}]
+            popad
+            ret
+        danhdaudt:
+            test esi, esi
+            je xong
+            mov edx, dword ptr [esi + 0x2ee8]
+            cmp edx, {hex(SOLUONGHIEUUNGNHANVATTOIDA)}
+            ja xong
+            lea eax, [esi + {hex(DC.NV_HIEUUNG)}]
+        lapo:
+            test edx, edx
+            je xong
+            mov ecx, dword ptr [eax]
+            cmp ecx, {hex(SOOBANGMAHIEUUNG)}
+            jae boo
+            mov byte ptr [ecx + {hex(danhdau)}], 1
+        boo:
+            add eax, {hex(DC.NV_KICHTHUOCHIEUUNG)}
+            dec edx
+            jmp lapo
+        xong:
+            ret
+        """
+        hamthuhoi = vung + 0x80
+        encoding, _ = asm_x86(asm_thuhoi, hamthuhoi)
+        if not encoding or len(encoding) > 0x100:
+            self._inlog("[HIỆU ỨNG] không dịch được hàm thu hồi ô bảng mã hiệu ứng")
+            return False
+        write_bytes(self.tientrinh, hamthuhoi, bytes(encoding), len(encoding))
+        ketqua = True
+        for k, (tenhang, thanhghi) in enumerate(dschovas):
+            diachihook = self.diachixq + getattr(DC, tenhang)
+            try:
+                mahook = read_bytes(self.tientrinh, diachihook, 5)
+                if mahook[0] != 0xE9:
+                    raise ValueError(mahook.hex(" "))
+                dich = (diachihook + 5 + struct.unpack("<i", mahook[1:5])[0]) & 0xFFFFFFFF
+                # Đích gốc nằm ngay gần (vài trăm byte); xa thì là kịch bản của lần chạy bot trước
+                dichday = dich if abs(dich - diachihook) < 0x10000 else read_int(self.tientrinh, dich + 0x7C)
+            except Exception as e:
+                self._inlog(f"[HIỆU ỨNG] chỗ bảng mã đầy {tenhang} không như dự kiến: {e}")
+                ketqua = False
+                continue
+            kichban = vung + 0x180 + 0x80 * k
+            asm_script = f"""
+                call {hex(hamthuhoi)}
+                push eax
+                xor {thanhghi}, {thanhghi}
+            lapt:
+                cmp dword ptr [{thanhghi} * 4 + {hex(bangma)}], 0
+                je thay
+                inc {thanhghi}
+                cmp {thanhghi}, {hex(SOOBANGMAHIEUUNG)}
+                jb lapt
+                pop eax
+                push {hex(dichday)}
+                ret
+            thay:
+                pop eax
+                push {hex(diachihook + 5)}
+                ret
+            """
+            encoding, _ = asm_x86(asm_script, kichban)
+            if not encoding or len(encoding) > 0x7C:
+                ketqua = False
+                continue
+            write_bytes(self.tientrinh, kichban, bytes(encoding), len(encoding))
+            write_int(self.tientrinh, kichban + 0x7C, dichday)
+            write_bytes(self.tientrinh, diachihook + 1, struct.pack("<i", kichban - (diachihook + 5)), 4)
+        self._vungthuhoimahieuung = vung
+        if ketqua:
+            self._inlog("[HIỆU ỨNG] đã vá 3 chỗ bảng mã hiệu ứng {} ô đầy: thu hồi ô không còn đối tượng nào dùng{}".format(
+                SOOBANGMAHIEUUNG, "" if madoingu else " (không đánh dấu được ô Đội ngũ đi theo)"))
         return ketqua
 
     def action_thietlaphookvecuaso(self):
@@ -5741,13 +5896,19 @@ class MoiTruong:
             self._thoidiemsoluonghieuungbangkhonggannhat_map = {k: v for k, v in list(self._thoidiemsoluonghieuungbangkhonggannhat_map.items()) if thoidiemhientai - v < 2.}
 
     def _get_idhieuungtheovitri(self, idvitrihieuung):
-        idhieuung = self._idhieuungtheovitri_map.get(idvitrihieuung)
-        if idhieuung is None:
-            idhieuung = read_int(self.tientrinh, self.diachixq + DC.BANGHIEUUNG + idvitrihieuung * 4)
-            # Game chưa nạp xong bảng thì ô còn 0: chưa nhớ, lần sau đọc lại
-            if idhieuung:
-                self._idhieuungtheovitri_map[idvitrihieuung] = idhieuung
-        return idhieuung
+        # Bảng mã do client cấp dần khi gặp mã mới (không phải bảng tĩnh), ô có thể bị thu hồi rồi cấp cho mã khác
+        if not 0 <= idvitrihieuung < SOOBANGMAHIEUUNG:
+            return 0
+        thoidiem, bang = self._bangmahieuung_cache
+        thoidiemhientai = time.time()
+        if not bang or thoidiemhientai - thoidiem >= THOIGIANNHOBANGHIEUUNG:
+            try:
+                bang = struct.unpack("<%di" % SOOBANGMAHIEUUNG, read_bytes(
+                    self.tientrinh, self.diachixq + DC.BANGHIEUUNG, SOOBANGMAHIEUUNG * 4))
+            except Exception:
+                return 0
+            self._bangmahieuung_cache = (thoidiemhientai, bang)
+        return bang[idvitrihieuung]
 
     def _docbanghieuung(self, diachicosothongtinnhanvat):
         thoidiemhientai = time.time()
@@ -5838,6 +5999,15 @@ class MoiTruong:
     def action_donbanghieuungday(self):
         # Bảng hiệu ứng của mình quá NGUONGDONBANGHIEUUNG ô: xoá khỏi client các buff không tự buff lại theo thứ tự HIEUUNGBOKHIDAYs
         # (xem chú thích hằng số), để hiệu ứng mới máy chủ gửi còn chỗ. Mỗi lượt tối đa 3 ô, đọc lại bảng sau mỗi lần xoá (các ô dồn lên)
+        if self._vungthuhoimahieuung:
+            # Hook thu hồi ô bảng mã hiệu ứng vừa chạy thì ghi log (số lần, tổng ô)
+            try:
+                solan, soo = struct.unpack("<ii", read_bytes(self.tientrinh, self._vungthuhoimahieuung + 0x40, 8))
+                if solan != self._solanthuhoimahieuung_dalog:
+                    self._solanthuhoimahieuung_dalog = solan
+                    self._inlog(f"[HIỆU ỨNG] bảng mã hiệu ứng {SOOBANGMAHIEUUNG} ô đầy => đã thu hồi ô không ai dùng: {solan} lần, tổng {soo} ô")
+            except Exception:
+                pass
         diachi = self.get_diachicosothongtinnhanvat1()
         if not diachi or not self.get_is_nhanvattontai(diachi):
             return
@@ -6115,34 +6285,37 @@ class MoiTruong:
         return self._get_bangvitrikynangdahoc().get(idvitri_x)
 
     def _get_bangvitrikynangdahoc(self):
-        # {id kỹ năng đã học: (x, y)} đọc cả bảng 1 lần, nhớ THOIGIANNHOBANGKYNANG giây (hàm kỹ năng gọi liên tục mỗi lượt)
+        # {id kỹ năng đã học: (x, y)}
+        return self._get_bangkynang()[0]
+
+    def _get_bangkynang(self):
+        # ({id đã học: (x, y)}, {id mọi ô có kỹ năng: (x, y)}) đọc cả bảng (SOHANGBANGKYNANG hàng) 1 lần, nhớ THOIGIANNHOBANGKYNANG giây
+        # (hàm kỹ năng gọi liên tục mỗi lượt)
         thoidiemhientai = time.time()
         if thoidiemhientai - self._thoidiemdocbangkynang < THOIGIANNHOBANGKYNANG:
-            return self._bangvitrikynangdahoc
+            return self._bangvitrikynangdahoc, self._bangvitrikynang
         diachicosothongtinkynang = self.get_diachicosothongtinkynang()
-        bang = {}
+        bangdahoc, bang = {}, {}
         if diachicosothongtinkynang:
-            dulieu = read_bytes(self.tientrinh, diachicosothongtinkynang + DC.KN_ID, 14 * 6 * DC.KN_KICHTHUOC)
-            for idvitri in range(14 * 6):
-                idkynang, dahoc = struct.unpack_from("<i", dulieu, idvitri * DC.KN_KICHTHUOC)[0], struct.unpack_from("<i", dulieu, idvitri * DC.KN_KICHTHUOC + OFFSET_KYNANGDAHOC)[0]
-                if idkynang and dahoc:
-                    bang[idkynang] = (idvitri % 14, idvitri // 14)
-        self._bangvitrikynangdahoc = bang
+            dulieu = read_bytes(self.tientrinh, diachicosothongtinkynang + DC.KN_ID, 14 * SOHANGBANGKYNANG * DC.KN_KICHTHUOC)
+            if dulieu:
+                for idvitri in range(14 * SOHANGBANGKYNANG):
+                    idkynang, dahoc = struct.unpack_from("<i", dulieu, idvitri * DC.KN_KICHTHUOC)[0], struct.unpack_from("<i", dulieu, idvitri * DC.KN_KICHTHUOC + OFFSET_KYNANGDAHOC)[0]
+                    if not idkynang:
+                        continue
+                    vitri = (idvitri % 14, idvitri // 14)
+                    bang.setdefault(idkynang, vitri)
+                    if dahoc:
+                        bangdahoc[idkynang] = vitri
+        self._bangvitrikynangdahoc, self._bangvitrikynang = bangdahoc, bang
         self._thoidiemdocbangkynang = thoidiemhientai
-        return bang
+        return bangdahoc, bang
 
     def get_vitrikynangtheoid(self, idkynang):
-        # Vị trí (x, y) của kỹ năng có id idkynang trên bảng kỹ năng (14 ô mỗi hàng, 6 hàng; id tại ô + KN_ID), không có thì None.
+        # Vị trí (x, y) của kỹ năng có id idkynang trên bảng kỹ năng (14 ô mỗi hàng, tối đa SOHANGBANGKYNANG hàng; id tại ô + KN_ID), không có thì None.
         # Id kỹ năng cố định theo kỹ năng (vd Không Thủ Nhập Bạch Nhẫn 2114, Hộ Thể Kim Cang 3173 - đa số trùng HIEUUNGKYNANG_*),
         # còn vị trí thì cùng 1 ô mỗi phái là 1 kỹ năng khác (ô (0, 2) Mao Sơn là Huyết Ma Chú, Đào Hoa là Kim Trung Chao)
-        diachicosothongtinkynang = self.get_diachicosothongtinkynang()
-        if not diachicosothongtinkynang:
-            return None
-        dulieu = read_bytes(self.tientrinh, diachicosothongtinkynang + DC.KN_ID, 14 * 6 * DC.KN_KICHTHUOC)
-        for idvitri in range(14 * 6):
-            if struct.unpack_from("<i", dulieu, idvitri * DC.KN_KICHTHUOC)[0] == idkynang:
-                return idvitri % 14, idvitri // 14
-        return None
+        return self._get_bangkynang()[1].get(idkynang)
 
     def _docokynangtheoid(self, idkynang):
         # Dữ liệu ô kỹ năng (tính từ + KN_ID) của kỹ năng idkynang, không có trên bảng thì None
@@ -9442,6 +9615,29 @@ class MoiTruong:
             except Exception as err:
                 self._inlog(f"[HỒI THÀNH PHÙ] Lỗi nhả giữ chỗ: {err}")
         return False
+
+    def get_khoavankhihientai(self):
+        # (tên, mốc bắt đầu) của khoá vận khí đang giữ ("TRIỆU HỒI", "HỒI THÀNH PHÙ", "TÍN VẬT"...) hoặc None
+        khoa = self._khoavankhitrieuhoi
+        if not khoa or not self.get_is_khoavankhitrieuhoi():
+            return None
+        return khoa.get("ten"), khoa.get("batdau")
+
+    def action_huykhoavankhihoithanh(self):
+        # Bỏ khoá vận khí về thành (Hồi Thành Phù / Hồi Môn Phái / Tín Vật) để chủ động ngắt bằng di chuyển; nhả giữ chỗ về thành cho bot
+        # khác. Khoá triệu hồi bảo thú / loại khác thì không đụng. -> True: đã bỏ
+        khoa = self._khoavankhitrieuhoi
+        if not khoa or khoa.get("ten") not in TENKHOAVANKHIHOITHANHs:
+            return False
+        self._khoavankhitrieuhoi = None
+        self._chovankhi = None
+        self._inlog(f"[KHOÁ VẬN KHÍ {khoa.get('ten')}] bỏ sau {round(time.time() - khoa['batdau'], 1)}s (chủ động ngắt)")
+        if self.giuhoithanh is not None:
+            try:
+                self.giuhoithanh.ketthuc(is_davao = True)
+            except Exception as err:
+                self._inlog(f"[HỒI THÀNH PHÙ] Lỗi nhả giữ chỗ: {err}")
+        return True
 
     def get_is_khoavankhitrieuhoibaothu(self):
         # Khoá vận khí đúng của triệu hồi bảo thú (không phải Hồi Thành Phù)

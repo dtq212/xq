@@ -24,7 +24,7 @@
       "vong": {},
       "phai": "maoson",
       "chientruong": {
-        "chedo": "docduong"
+        "chedo": "haiboss"
       }
     },
     {
@@ -49,6 +49,31 @@
       "phai": "",
       "chientruong": {
         "chedo": "dungcho"
+      }
+    },
+    {
+      "ma": "1796255095254",
+      "ten": "3",
+      "thanhviens": [
+        342,
+        347,
+        359
+      ],
+      "thutu": [
+        "sugia",
+        "tapkich",
+        "langlyson",
+        "thanhkieu",
+        "phongyeukinh",
+        "chientruong"
+      ],
+      "chon": [
+        "phongyeukinh"
+      ],
+      "vong": {},
+      "phai": "",
+      "chientruong": {
+        "chedo": "bosscuoi"
       }
     }
   ]

@@ -6,8 +6,8 @@ import tkinter as tk
 import traceback
 from multiprocessing import Process, Manager, freeze_support
 
-import keyboard
 import win32api
+import win32con
 import win32gui
 import win32job
 # Thêm các thư viện cần thiết để xử lý tiến trình rác
@@ -45,6 +45,22 @@ def run_bot_process(hwnd, shared_data, command_dict, dieuphoi_khoa, dieuphoi_tra
         print(f"\n[CRASH TẠI PROCESS CON - HWND {hwnd}]:")
         traceback.print_exc()
         time.sleep(10)
+
+
+
+# Phím tắt đọc thẳng trạng thái phím (GetAsyncKeyState), không dùng hook bàn phím cấp thấp của thư viện keyboard: tiến trình chính
+# bận (GIL, giao diện chậm) làm hook không trả lời kịp thì Windows âm thầm gỡ hook (LowLevelHooksTimeout), luồng keyboard vẫn sống
+# nhưng không nhận phím nào => mọi phím tắt chết tới khi khởi động lại bot (người dùng báo 2026-12-01 23:18)
+_VKPHIMTAT = {"ctrl": win32con.VK_CONTROL, "alt": win32con.VK_MENU, "shift": win32con.VK_SHIFT}
+
+
+def is_phimdangbam(tohop):
+    # "ctrl+alt+c" (chữ cái / tên phím bổ trợ) hoặc số = mã phím vật lý (scan code, 17 là phím W)
+    if isinstance(tohop, int):
+        vks = [win32api.MapVirtualKey(tohop, 1)]
+    else:
+        vks = [_VKPHIMTAT.get(ten) or ord(ten.upper()) for ten in tohop.split("+")]
+    return all(vk and win32api.GetAsyncKeyState(vk) & 0x8000 for vk in vks)
 
 
 class TroChoiManager:
@@ -241,7 +257,7 @@ class TroChoiManager:
             hwnd = win32gui.GetForegroundWindow()
             # Ctrl+M: bật/tắt cửa sổ Bản đồ nhỏ, nhận khi đang ở cửa sổ game, giao diện bot (không gõ chữ) hoặc chính bản đồ nhỏ.
             # Mở/đóng cửa sổ Tk phải chạy trong luồng Tk nên đẩy qua root.after
-            if hwnd and keyboard.is_pressed("ctrl+m") and not keyboard.is_pressed("alt") and not keyboard.is_pressed("shift") \
+            if hwnd and is_phimdangbam("ctrl+m") and not is_phimdangbam("alt") and not is_phimdangbam("shift") \
                     and (hwnd in self.bot_processes or (hwnd == self.gui.hwndgiaodien and not self.gui.is_dangnhapchu)
                          or hwnd == hwndbandonho(self.gui)):
                 try:
@@ -256,15 +272,15 @@ class TroChoiManager:
             if hwnd in self.bot_processes:
                 cmd = None
                 # Tổ hợp nhiều phím xét trước: Ctrl+Alt+Shift+B rồi Ctrl+Alt+B rồi mới Ctrl+B
-                if keyboard.is_pressed("ctrl+alt+shift+b"):
+                if is_phimdangbam("ctrl+alt+shift+b"):
                     cmd = "battat_tudongdichuyendiemdanhxungquanh"
-                elif keyboard.is_pressed("ctrl+alt+shift+g"):
+                elif is_phimdangbam("ctrl+alt+shift+g"):
                     cmd = "battat_tudonggomquai"
-                elif keyboard.is_pressed("ctrl+alt+c"):
+                elif is_phimdangbam("ctrl+alt+c"):
                     cmd = "botoanbo_tenmuctieutancong"
-                elif keyboard.is_pressed("ctrl+alt+x"):
+                elif is_phimdangbam("ctrl+alt+x"):
                     cmd = "botoanbo_tenmuctieukhongtancong"
-                elif keyboard.is_pressed("ctrl+alt+t"):
+                elif is_phimdangbam("ctrl+alt+t"):
                     # Bật / tắt Tổ đội tự động nhóm đầu tiên trong todoi.json (theo nhóm, không theo nhân vật; người dùng 2026-11-26).
                     # Ghi file + phát âm trong luồng Tk của giao diện
                     try:
@@ -272,43 +288,43 @@ class TroChoiManager:
                     except Exception as err:
                         print(f"Lỗi bật/tắt tổ đội tự động: {err}")
                     time.sleep(0.3)
-                elif keyboard.is_pressed("ctrl+alt+m"):
+                elif is_phimdangbam("ctrl+alt+m"):
                     # Bật Đoạt Bảo Mã Tặc ở bản đồ đang đứng (thay danh sách bản đồ trong ô), đang chạy thì dừng
                     cmd = "battat_matacbandohientai"
-                elif keyboard.is_pressed("ctrl+alt+f"):
+                elif is_phimdangbam("ctrl+alt+f"):
                     cmd = "battat_tudongtheosau"
-                elif keyboard.is_pressed("ctrl+alt+b"):
+                elif is_phimdangbam("ctrl+alt+b"):
                     cmd = "botoanbo_diemdanhxungquanh"
-                elif keyboard.is_pressed("ctrl+shift+n") and not keyboard.is_pressed("alt"):
+                elif is_phimdangbam("ctrl+shift+n") and not is_phimdangbam("alt"):
                     # Sắp xếp hành trang (như nút trên tab Vật phẩm), đang xếp thì bấm lại để dừng
                     cmd = "battat_sapxephanhtrang"
-                elif keyboard.is_pressed("ctrl") and keyboard.is_pressed(17):
+                elif is_phimdangbam("ctrl") and is_phimdangbam(17):
                     # Ctrl+W theo mã phím vật lý (17) để bật Unikey (W gõ ra Ư) vẫn nhận
                     cmd = "battat_tatbot"
-                elif keyboard.is_pressed("ctrl+f"):
+                elif is_phimdangbam("ctrl+f"):
                     cmd = "battat_tudongsudungkynang"
-                elif keyboard.is_pressed("ctrl+c"):
+                elif is_phimdangbam("ctrl+c"):
                     cmd = "them_tenmuctieutancong"
-                elif keyboard.is_pressed("ctrl+x"):
+                elif is_phimdangbam("ctrl+x"):
                     cmd = "them_tenmuctieukhongtancong"
-                elif keyboard.is_pressed("ctrl+d"):
+                elif is_phimdangbam("ctrl+d"):
                     cmd = "thietlap_chidanhnguoichoi"
-                elif keyboard.is_pressed("ctrl+a"):
+                elif is_phimdangbam("ctrl+a"):
                     cmd = "bo_thietlap_chidanhnguoichoi"
-                elif keyboard.is_pressed("ctrl+e"):
+                elif is_phimdangbam("ctrl+e"):
                     cmd = "bat_pk"
-                elif keyboard.is_pressed("ctrl+q"):
+                elif is_phimdangbam("ctrl+q"):
                     cmd = "tat_pk"
-                elif keyboard.is_pressed("ctrl+b"):
+                elif is_phimdangbam("ctrl+b"):
                     cmd = "them_diemdanhxungquanh"
-                elif keyboard.is_pressed("ctrl+y"):
+                elif is_phimdangbam("ctrl+y"):
                     cmd = "action_test"
-                elif keyboard.is_pressed("ctrl+alt+s"):
+                elif is_phimdangbam("ctrl+alt+s"):
                     cmd = "battat_uutienbaothukynangtrieuhoi"
-                elif keyboard.is_pressed("ctrl+r"):
+                elif is_phimdangbam("ctrl+r"):
                     # Đứng im đánh (R như "Run": bật/tắt chạy kiểu đứng im)
                     cmd = "battat_dungimdanh"
-                elif keyboard.is_pressed("ctrl+u"):
+                elif is_phimdangbam("ctrl+u"):
                     # Dùng 1 lượt các thuốc buff 1 giờ (Tiêu Dao Tán, Tử Tâm Đơn, Quy Nguyên Đơn, Kim Tang Tán, Khí Mạch Đơn, Nhân Sâm)
                     cmd = "dungvongthuoc1gio"
                 if cmd:
