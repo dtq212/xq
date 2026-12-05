@@ -664,7 +664,10 @@ class MoiTruong:
         # Danh sách thành viên bang (action_capnhatthanhvienbang): lần gửi "org status" / hỏi bang mình gần nhất, danh sách đọc lần
         # trước (chờ 2 lần đọc giống nhau mới dùng, tránh đọc lúc game đang ghi dở) và danh sách đã áp vào cache
         self._thoidiemhoithanhvienbang = 0.
-        self._thoidiemhoibangminhphien = 0.
+        # Hỏi bang của mình bằng "org status" (action_hoibangphaicuaminh): (ID mình, lúc gửi, kết luận ngay) đang chờ, số lần liền không thấy mình
+        # trong danh sách thành viên
+        self._yeucaubangminh = None
+        self._solankhongthaybangminh = 0
         self._thanhvienbangvuadoc = None
         self._thanhvienbangdaapdung = None
         # ID thành viên bang mình theo danh sách đã áp (rỗng = chưa đọc được): _is_cungbangtheoid dùng để biết người chưa rõ bang
@@ -5517,23 +5520,75 @@ class MoiTruong:
         thongtin = self._bangphainguoichoi_map.get(idnguoichoi)
         return thongtin[1] if thongtin else 0.
 
-    def action_hoibangphaicuaminh(self):
-        # "desc user <ID mình>" hỏi lại bang của chính mình ngay (dù đã biết, vd kéo cấp kiểm tra đã vào bang chưa);
-        # trả lời ghi vào get_bangphai / get_thoidiembangphai. -> True nếu đã gửi
+    def get_tenbangminh(self):
+        # Tên bang ở ô Bang Phái bảng Alt+B (TG_MONPHAI + MP_TENBANG, game ghi khi nhận trả lời "org status"). Đo 2026-12-03 Gạ (364),
+        # Thỏ (342) bang Nghề: "Nghề\0" + đệm khoảng trắng, chức vụ ("Bang Chủ") ngay sau ở +0x3C. "" = chưa nhận / không có bang
+        x = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+        x = read_int(self.tientrinh, x + DC.TG_MONPHAI) if x else 0
+        if not x:
+            return ""
+        try:
+            du = read_bytes(self.tientrinh, x + DC.MP_TENBANG, 0x3C)
+        except Exception:
+            return ""
+        return du.split(b"\0")[0].decode("utf-8", "ignore").strip()
+
+    def action_hoibangphaicuaminh(self, is_ketluanngay = False):
+        # is_ketluanngay: 1 lần không thấy mình trong danh sách là kết luận không có bang luôn (kéo cấp vừa "org join" cần biết ngay
+        # để acc chính mời lại); mặc định cần SOLANKHONGTHAYBANGMINH lần. Hỏi lại bang của chính mình ngay (dù đã biết, vd kéo cấp kiểm tra đã vào bang chưa) bằng "org status" (như mở tab Bang Phái
+        # ở Alt+B): có mình trong danh sách thành viên thì bang = ô tên bang (get_tenbangminh), _xulybangminh ghi vào get_bangphai /
+        # get_thoidiembangphai. Xoá ô đầu danh sách + tên bang trước khi gửi để dữ liệu cũ (nhân vật trước trong cửa sổ, bang đã rời)
+        # không bị đọc nhầm là trả lời mới. -> True nếu đã gửi
         thoidiemhientai = time.time()
-        if thoidiemhientai - self._thoidiemhoibangphaiganhat < GIANCACHHOIBANGPHAI:
+        if self._yeucaubangminh and thoidiemhientai - self._yeucaubangminh[1] < THOIGIANCHOBANGMINH:
             return False
-        if self._yeucaubangphai and thoidiemhientai - self._yeucaubangphai[2] < THOIGIANCHOTRALOIBANGPHAI:
-            return False
-        diachi = self.get_diachicosothongtinnhanvat1()
-        idnguoichoi = self.get_idnguoichoi(diachi)
+        idnguoichoi = self.get_idnguoichoi()
         if not idnguoichoi or idnguoichoi < 0:
             return False
-        if self.action_thucthicaulenh("desc user {}".format(idnguoichoi), douutien = DOUUTIEN_THAP):
-            self._yeucaubangphai = (idnguoichoi, self.get_tendoituong(diachi), thoidiemhientai)
-            self._thoidiemhoibangphaiganhat = thoidiemhientai
+        x = read_int(self.tientrinh, self.diachixq + DC.THONGTINGAME)
+        x = read_int(self.tientrinh, x + DC.TG_MONPHAI) if x else 0
+        if not x:
+            return False
+        try:
+            write_bytes(self.tientrinh, x + DC.MP_THANHVIENBANG, b"\0" * 4, 4)
+            write_bytes(self.tientrinh, x + DC.MP_TENBANG, b"\0", 1)
+        except Exception:
+            return False
+        if self.action_thucthicaulenh("org status", douutien = DOUUTIEN_THAP):
+            self._yeucaubangminh = (idnguoichoi, thoidiemhientai, is_ketluanngay)
+            self._thoidiemhoithanhvienbang = thoidiemhientai
             return True
         return False
+
+    def _xulybangminh(self):
+        # Đọc kết quả action_hoibangphaicuaminh: mình có trong danh sách thành viên + có tên bang thì ghi bang; hết THOIGIANCHOBANGMINH
+        # giây không thấy thì đếm, SOLANKHONGTHAYBANGMINH lần liền mới coi là không có bang
+        yeucau = self._yeucaubangminh
+        if not yeucau:
+            return
+        idminh, lucgui, is_ketluanngay = yeucau
+        thoidiemhientai = time.time()
+        tenbang = self.get_tenbangminh() if idminh in self.get_thanhvienbangs() else ""
+        if tenbang:
+            self._solankhongthaybangminh = 0
+        elif thoidiemhientai - lucgui < THOIGIANCHOBANGMINH:
+            return
+        else:
+            self._solankhongthaybangminh += 1
+            if self._solankhongthaybangminh < SOLANKHONGTHAYBANGMINH and not is_ketluanngay:
+                self._yeucaubangminh = None
+                return
+            self._solankhongthaybangminh = 0
+        self._yeucaubangminh = None
+        # Lần đầu mỗi phiên luôn ghi log (bang nạp từ thongtinnguoichoi.json trùng thì trước đây không thấy dòng nào)
+        if self.get_bangphai(idminh) != tenbang or idminh not in self._idnguoichoidahoiphien:
+            self._inlog(f"[BANG PHÁI] Mình ({idminh}): {tenbang or 'không có bang'} (org status)")
+        self._bangphainguoichoi_map[idminh] = (tenbang, thoidiemhientai)
+        self._idnguoichoidahoiphien.add(idminh)
+        ten = self.get_tendoituong(self.get_diachicosothongtinnhanvat1())
+        if ten:
+            self._idnguoichoitheoten_map[ten] = idminh
+        self._thongtinnguoichoimoi_map[idminh] = (ten, self._monphainguoichoi_map.get(idminh), tenbang, thoidiemhientai)
 
     def get_is_cungbang(self, diachicosothongtinnhanvat):
         # So bang của mình với bang người đó (hỏi qua "desc user", action_hoibangphai). Chưa biết bang của mình hoặc của họ thì coi như cùng
@@ -5557,23 +5612,23 @@ class MoiTruong:
 
     def action_hoibangphai(self):
         # Gửi "desc user <ID>" (game gửi lệnh này khi giữ Ctrl bấm vào người chơi, xq + 0x9967; "desc char" là quan sát, người kia nhận tin
-        # "có ai đó đang lén quan sát bạn") cho mình rồi cho người chơi khác nhóm xung quanh
-        # chưa biết bang / đã lâu; mỗi lần 1 người, chờ trả lời (_xulydongthongtinnguoichoi) hoặc hết THOIGIANCHOTRALOIBANGPHAI mới hỏi tiếp
+        # "có ai đó đang lén quan sát bạn") cho người chơi khác nhóm xung quanh chưa biết bang (bang của mình: "org status",
+        # action_capnhatthanhvienbang); mỗi lần 1 người, chờ trả lời (_xulydongthongtinnguoichoi) hoặc hết THOIGIANCHOTRALOIBANGPHAI mới hỏi tiếp
         thoidiemhientai = time.time()
         if thoidiemhientai - self._thoidiemhoibangphaiganhat < GIANCACHHOIBANGPHAI:
             return
         if self._yeucaubangphai and thoidiemhientai - self._yeucaubangphai[2] < THOIGIANCHOTRALOIBANGPHAI:
             return
         self._yeucaubangphai = None
-        cans = [self.get_diachicosothongtinnhanvat1()] + [diachi for diachi in self._get_diachidoituongxungquanhs(is_nguoichoi = True)
-                                                          if self.get_idloainhanvat(diachi) == LOAIMUCTIEU_NGUOICHOIKHACNHOM
-                                                          and self.get_khoangcach(diachi) <= KHOANGCACHHOIBANGPHAI]
-        for vitri, diachi in enumerate(cans):
+        idminh = self.get_idnguoichoi()
+        cans = [diachi for diachi in self._get_diachidoituongxungquanhs(is_nguoichoi = True)
+                if self.get_idloainhanvat(diachi) == LOAIMUCTIEU_NGUOICHOIKHACNHOM and self.get_khoangcach(diachi) <= KHOANGCACHHOIBANGPHAI]
+        for diachi in cans:
             idnguoichoi = self.get_idnguoichoi(diachi)
-            if not idnguoichoi or idnguoichoi < 0:
+            if not idnguoichoi or idnguoichoi < 0 or idnguoichoi == idminh:
                 continue
-            # Đã biết bang thì không hỏi lại; riêng mình (đầu danh sách) hỏi 1 lần mỗi phiên vì bang mình có thể đổi lúc bot tắt
-            if idnguoichoi in self._bangphainguoichoi_map and (vitri or idnguoichoi in self._idnguoichoidahoiphien):
+            # Đã biết bang thì không hỏi lại
+            if idnguoichoi in self._bangphainguoichoi_map:
                 continue
             if self.action_thucthicaulenh("desc user {}".format(idnguoichoi), douutien = DOUUTIEN_THAP):
                 self._yeucaubangphai = (idnguoichoi, self.get_tendoituong(diachi), thoidiemhientai)
@@ -5711,25 +5766,24 @@ class MoiTruong:
         return thanhviens
 
     def action_capnhatthanhvienbang(self):
-        # Người vào / rời bang mình cập nhật ngay vào cache bang (không cần "desc user" lại): hỏi bang mình 1 lần mỗi phiên, có bang
-        # thì gửi "org status" (như mở tab Bang Phái ở Alt+B) mỗi THOIGIANLAMMOITHANHVIENBANG giây rồi đọc danh sách thành viên.
+        # Người vào / rời bang mình cập nhật ngay vào cache bang (không cần "desc user" lại): gửi "org status" (như mở tab Bang Phái ở
+        # Alt+B, action_hoibangphaicuaminh) lúc mới chạy (chưa biết bang thì mỗi GIANCACHHOIBANGMINH giây) rồi mỗi
+        # THOIGIANLAMMOITHANHVIENBANG giây, đọc bang mình + danh sách thành viên.
         # Người trong danh sách = cùng bang mình; người cache ghi bang mình mà không còn trong danh sách = đã rời bang: bỏ bang đã biết
         # (desc user hỏi lại khi gặp). Thay đổi chia sẻ cho cửa sổ khác + ghi file như câu trả lời "desc user" (bang None = đã rời)
         thoidiemhientai = time.time()
         idminh = self.get_idnguoichoi()
         if not idminh or idminh < 0:
             return
+        self._xulybangminh()
+        giancach = THOIGIANLAMMOITHANHVIENBANG if idminh in self._idnguoichoidahoiphien else GIANCACHHOIBANGMINH
+        if thoidiemhientai - self._thoidiemhoithanhvienbang > giancach:
+            self.action_hoibangphaicuaminh()
         if idminh not in self._idnguoichoidahoiphien:
-            if thoidiemhientai - self._thoidiemhoibangminhphien > 60.:
-                if self.action_hoibangphaicuaminh():
-                    self._thoidiemhoibangminhphien = thoidiemhientai
             return
         bangminh = self.get_bangphai(idminh)
         if not bangminh:
             return
-        if thoidiemhientai - self._thoidiemhoithanhvienbang > THOIGIANLAMMOITHANHVIENBANG:
-            if self.action_thucthicaulenh("org status", douutien = DOUUTIEN_THAP):
-                self._thoidiemhoithanhvienbang = thoidiemhientai
         thanhviens = self.get_thanhvienbangs()
         # Chưa nhận trả lời / danh sách của nhân vật khác (đổi nhân vật trong cùng cửa sổ) thì không có mình
         if idminh not in thanhviens:
@@ -10294,6 +10348,12 @@ class MoiTruong:
             if khoidieukhien and read_int(self.tientrinh, khoidieukhien + 0x1600):
                 write_int(self.tientrinh, khoidieukhien + 0x1600, 0)
         return True
+
+    def get_is_clientdangtheosaunhom(self):
+        # Client đang tự đuổi theo người được theo (cờ Đội ngũ đi theo bật + đã nhận gói vị trí của họ => [khối điều khiển] + 0x1600
+        # = ID họ, xem get_is_cotheosaunhomgame). Cờ vừa bật mà họ chưa di chuyển (chưa có gói vị trí) thì còn 0: client chưa kéo
+        khoidieukhien = read_int(self.tientrinh, self.diachixq + DC.KHOIDIEUKHIEN)
+        return bool(khoidieukhien) and read_int(self.tientrinh, khoidieukhien + 0x1600) > 0
 
     def get_idlenhdichuyen(self):
         return read_int(self.tientrinh, self.diachixq + DC.CHISOBUOCDICHUYEN)

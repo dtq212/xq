@@ -557,18 +557,24 @@ class TacTuBaoThu:
         # cho ăn chờ CHOHIEUUNGHOIPHUCBAOTHU giây cho hiệu ứng kịp hiện (không thấy bảo thú trong tầm nhìn thì coi như chưa có)
         diachibaothu = self.moitruong._get_diachidoituongbaothu(sothutu)
         bang = (
-            (LAOTUU, HIEUUNG_HOIPHAPLUCBAOTHU, "_thoidiemchoanlaotuu",
+            ((LAOTUU,), HIEUUNG_HOIPHAPLUCBAOTHU, "_thoidiemchoanlaotuu",
              lambda: self.moitruong.get_noilucconlaibaothugiangho() <= max(NOILUCBAOTHUCHOANLAOTUU,
                                                                           self.moitruong.get_noiluctoidabaothugiangho() * PHANTRAMNOILUCBAOTHUCHOANLAOTUU / 100.)),
-            (DUAHAU, HIEUUNG_HOIKHIHUYETBAOTHU, "_thoidiemchoanduahau",
+            (THUCANHOIKHIHUYETBAOTHUs, HIEUUNG_HOIKHIHUYETBAOTHU, "_thoidiemchoanduahau",
              lambda: self.moitruong.get_sinhluctoidabaothugiangho() - self.moitruong.get_sinhlucconlaibaothugiangho() >= SINHLUCTHIEUBAOTHUCHOANDUAHAU),
         )
-        for tenvatpham, idhieuung, thuoctinh, is_can in bang:
+        for tenvatphams, idhieuung, thuoctinh, is_can in bang:
             if time.time() - getattr(self, thuoctinh) < CHOHIEUUNGHOIPHUCBAOTHU or not is_can():
                 continue
             if diachibaothu and self.moitruong.get_is_cohieuungs((idhieuung,), macdinh = False, diachicosothongtinnhanvat = diachibaothu):
                 continue
-            iddoituongvatpham = self.moitruong.action_timkiemvatphamhanhtrang(tenvatpham)
+            # Nhiều món cùng tác dụng (Dưa hấu / Que Thịt Nướng): dùng món đầu tiên còn trong túi
+            tenvatpham, iddoituongvatpham = tenvatphams[0], False
+            for ten in tenvatphams:
+                iddoituongvatpham = self.moitruong.action_timkiemvatphamhanhtrang(ten)
+                if iddoituongvatpham:
+                    tenvatpham = ten
+                    break
             setattr(self, thuoctinh, time.time())
             if not iddoituongvatpham:
                 # Hết món thì 60s sau mới tìm lại (khỏi cảnh báo mỗi 1.5s)

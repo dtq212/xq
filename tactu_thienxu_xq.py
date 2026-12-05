@@ -52,7 +52,7 @@ THOIGIANCHONHANLAI = 180.
 SOLUOTTHIENXUMOINGAY = 10
 # Hồi Bang Phù: dùng xong chờ chừng này giây cho chuyển bản đồ, quá SOLANHOIBANG lần không về được bang thì dừng
 GIANCACHHOIBANG = 15.
-# Bắt đầu mà chưa biết tên bang: chờ trả lời "desc user" chừng này giây rồi mới Hồi Bang Phù
+# Bắt đầu mà chưa biết tên bang: chờ trả lời "org status" chừng này giây rồi mới Hồi Bang Phù
 THOIGIANCHOTENBANG = 6.
 SOLANHOIBANG = 3
 # Hội thoại: mỗi việc thử tối đa SOLANTHUTHIENXU lần, gửi xong chờ nhiệm vụ đổi
@@ -225,7 +225,7 @@ class TacTuThienXu:
                          "tenbang": None, "bandobang": None, "solanhoibang": 0, "luchoibang": 0., "bandotruochoibang": None,
                          "tenquai": set(), "doithu": None, "dagiet": set()}
         self._logtx("Bắt đầu làm nhiệm vụ Thiên Xu Viện")
-        # Tên bang của mình (Tổng Quản là "<Tên bang> Tổng Quản"): hỏi qua "desc user", trả lời vào get_bangphai
+        # Tên bang của mình (Tổng Quản là "<Tên bang> Tổng Quản"): hỏi qua "org status", trả lời vào get_bangphai
         self.moitruong.action_hoibangphaicuaminh()
         self._doituychontx(self._thienxu, "_is_tudongtheosau", False, "Theo sau")
         phatam("Bắt đầu nhiệm vụ Thiên Xu Viện")
@@ -430,7 +430,7 @@ class TacTuThienXu:
                     self._logtx(f"Tên bang theo NPC ở bản đồ bang: {s['tenbang']}")
                     return None
         if not diachi and (not s["bandobang"] or idbandohientai != s["bandobang"]):
-            # Vừa bắt đầu chưa có trả lời tên bang ("desc user"): chờ chút, kẻo đang đứng ở bản đồ bang vẫn dùng phù (acc 342 2026-11-15)
+            # Vừa bắt đầu chưa có trả lời tên bang ("org status"): chờ chút, kẻo đang đứng ở bản đồ bang vẫn dùng phù (acc 342 2026-11-15)
             if not tenbang and time.time() - s["batdau"] < THOIGIANCHOTENBANG:
                 s["trangthai"] = "chờ biết tên bang"
                 return None

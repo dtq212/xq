@@ -39,7 +39,7 @@ from ngoaihinh_xq import mongoaihinh, taihienthi, luuhienthi
 from tudongrao_xq import motudongrao
 from taythuoctinh_xq import motaythuoctinh
 from hangso_xq import SOLICHSUHANHDONG
-from hangso_xq import CHIENLUOCNGUOILA_MAP, CHIENLUOCGM_MAP, CHIENLUOCNGUOILA_TATCA, CHIENLUOCNGUOILA_BOQUA,THOIGIANTAMNGUNGNGUOILA, THOIGIANTOIGIANNGUOILA, BANKINHTRANHNGUOILA
+from hangso_xq import CHIENLUOCNGUOILA_MAP, CHIENLUOCGM_MAP, CHIENLUOCGMKHAC_MAP, CHIENLUOCNGUOILA_TATCA, CHIENLUOCNGUOILA_TOIGIAN, CHIENLUOCNGUOILA_BOQUA,THOIGIANTAMNGUNGNGUOILA, THOIGIANTOIGIANNGUOILA, BANKINHTRANHNGUOILA
 from hangso_xq import PHAPBAOTHEOMAU_MAP, TENNHOMPHAPBAO_MAP, NGUONGPHAPBAOTHEOMAU_VUA, NGUONGPHAPBAOTHEOMAU_THAP, DOTREPHAPBAOTHEOMAU, THOIGIANONDINHDOIPHAPBAO, \
     NGUONGBOMMAUDONGDOI, NGUONGBOMMAUDATINH
 from dieuphoi_xq import taicauhinhdieuphoi, luucauhinhdieuphoi, chuanhoacauhinhdieuphoi, KENH_LENH, KENH_DICHUYEN
@@ -66,6 +66,7 @@ MAUCHU_DO = BANGMAU_SANG["do"]
 MAUCHU_LUC = BANGMAU_SANG["luc"]
 
 TEN_MUCTIEUMACDINH = "(Trưởng nhóm)"
+TEN_MUCTIEUDUKHONG = "(Không)"
 # Hai lựa chọn đầu của ô "Quay lại sau khi bán" (tab Hành trang), còn lại là tên bản đồ
 CHU_QUAYLAITHEOLOTRINH = "Theo lộ trình"
 CHU_QUAYLAILUCVE = "Bản đồ lúc về"
@@ -422,6 +423,9 @@ class GiaoDienHienThi:
         # Ô chọn người theo sau: chữ hiển thị -> (ID, tên); vừa chọn thì (hwnd, ID, thời điểm) để chờ bot nhận, không bị nạp lại giá trị cũ đè lên
         self._muctieutheosau_map = {TEN_MUCTIEUMACDINH: (0, "")}
         self._muctieutheosauchoxacnhan = None
+        # Ô chọn người theo sau dự phòng (dùng khi người trên không khả dụng): như trên, thêm "(Không)" = -1
+        self._muctieutheosaudu_map = {TEN_MUCTIEUDUKHONG: (-1, ""), TEN_MUCTIEUMACDINH: (0, "")}
+        self._muctieutheosauduchoxacnhan = None
         # Danh sách nhân vật: thứ tự kéo thả theo ID người chơi (lưu file), ô tích bật/tắt bot vừa bấm {hwnd: (is_tat, thời điểm)}
         # chờ bot nhận, dòng đang kéo [iid, đã dời chưa]
         self._thutunhanvat = taidanhsachnhanvat()["thutu"]
@@ -639,6 +643,8 @@ class GiaoDienHienThi:
         self.root.attributes("-topmost", self.is_ghim)
         for popup in self._popupviecs.values():
             popup["hop"].attributes("-topmost", self.is_ghim)
+        for hop in self._hopmuctieus:
+            hop.attributes("-topmost", self.is_ghim)
         self.nut_ghim.configure(text = self._chunutghim())
         luucaidatgiaodien(dict(taicaidatgiaodien(), ghim = self.is_ghim))
 
@@ -1522,22 +1528,53 @@ class GiaoDienHienThi:
             self.lbl_tinhanh.config(text = chu)
 
     def _taonhommuctieu(self, tab):
-        # Danh sách mục tiêu theo từng nhân vật (bot gửi lên shared_data, sửa ở đây là gửi lệnh set_danhsachmuctieu xuống ngay)
+        # Danh sách mục tiêu theo từng nhân vật (bot gửi lên shared_data, sửa ở đây là gửi lệnh set_danhsachmuctieu xuống ngay).
+        # Tab Chiến đấu chỉ hiện dòng tóm tắt (đỡ chiếm chỗ, tab này sửa thường xuyên); bảng Tấn công / Bỏ qua và bảng Đang tự bỏ qua
+        # nằm trong 2 cửa sổ tạo sẵn rồi ẩn (update_ui vẫn cập nhật bảng bên trong), bấm dòng tóm tắt / nút Sửa mới hiện
         nhom = self._taonhom(tab, "Danh sách mục tiêu (của nhân vật đang chọn)")
-        nhom.columnconfigure(0, weight = 1, uniform = "muctieu")
-        nhom.columnconfigure(1, weight = 1, uniform = "muctieu")
+        nhom.columnconfigure(0, weight = 1)
+        self.lbl_tomtatmuctieus = {}
+        for hang, (khoa, mau, chunut, mocua) in enumerate((("tancong", MAUCHU_XANH, "✎ Sửa", self._mohopmuctieu),
+                                                            ("boqua", MAUCHU_LUC, None, self._mohopmuctieu),
+                                                            ("tuboqua", MAUCHU_PHU, "Xem", self._mohopmuctieuboqua))):
+            # width = 1: nhãn không đòi rộng theo chữ (danh sách dài không kéo giãn cửa sổ), chữ thừa bị cắt; rê chuột xem đủ
+            lbl = tk.Label(nhom, text = "", fg = mau, anchor = tk.W, width = 1, cursor = "hand2")
+            lbl.grid(row = hang, column = 0, sticky = tk.EW, pady = (0, 2))
+            lbl.bind("<Button-1>", lambda e, f = mocua: f(), add = "+")
+            self._gantooltip(lbl, lambda k = khoa: self._chutooltipmuctieu(k))
+            self.lbl_tomtatmuctieus[khoa] = lbl
+            if chunut:
+                ttk.Button(nhom, text = chunut, style = "Nho.TButton", command = mocua).grid(
+                    row = hang, column = 1, rowspan = 2 if khoa == "tancong" else 1, sticky = tk.E, padx = (8, 0), pady = (0, 2))
+
+        # Đang bật PK thì người chơi / bảo thú PK được không bị 2 danh sách trên lọc (vd đi ăn Trộm Bảo Phi Tặc, gặp người PK được vẫn đánh trước)
+        def on_pkbodanhsachten():
+            hwnd = self.get_selected_hwnd()
+            if hwnd:
+                self.command_dict[hwnd] = "battat_chonmuctieu:_is_pkbodanhsachten"
+
+        ttk.Checkbutton(nhom, text = "Bật PK thì vẫn đánh người chơi / bảo thú PK được (không theo 2 danh sách trên, ưu tiên hơn quái)",
+                        variable = self.vars["pkbodanhsachten"], command = on_pkbodanhsachten).grid(
+            row = 3, column = 0, columnspan = 2, sticky = tk.W, pady = (4, 0))
+
+        # Cửa sổ sửa 2 danh sách Tấn công / Bỏ qua
+        hop, khung = self._taohopmuctieu("Danh sách mục tiêu")
+        self.hop_muctieu = hop
+        khung.columnconfigure(0, weight = 1, uniform = "muctieu")
+        khung.columnconfigure(1, weight = 1, uniform = "muctieu")
+        khung.rowconfigure(1, weight = 1)
         self.tree_muctieus = {}
         for cot, (khoa, tieude, mau, phimtat) in enumerate((("tancong", "⚔️ Tấn công (trống = đánh hết)", MAUCHU_XANH, "Ctrl+C thêm · Ctrl+Alt+C xoá"),
                                                             ("boqua", "🚫 Bỏ qua", MAUCHU_LUC, "Ctrl+X thêm · Ctrl+Alt+X xoá · ~tên = tên chứa"))):
-            o_ = ttk.Frame(nhom)
-            o_.grid(row = 0, column = cot, sticky = tk.NSEW, padx = (0, 8) if cot == 0 else (0, 0))
-            khung = ttk.Frame(o_)
-            khung.pack(fill = tk.BOTH, expand = True)
-            tree = BangCatChu(khung, columns = ("ten",), show = "headings", height = 4, selectmode = "extended")
+            o_ = ttk.Frame(khung)
+            o_.grid(row = 1, column = cot, sticky = tk.NSEW, padx = (0, 8) if cot == 0 else (0, 0))
+            khungbang = ttk.Frame(o_)
+            khungbang.pack(fill = tk.BOTH, expand = True)
+            tree = BangCatChu(khungbang, columns = ("ten",), show = "headings", height = 14, selectmode = "extended")
             tree.heading("ten", text = tieude)
             tree.column("ten", width = self._px(250), anchor = tk.W)
             tree.tag_configure("ten", foreground = mau)
-            thanhcuon = ttk.Scrollbar(khung, orient = tk.VERTICAL, command = tree.yview)
+            thanhcuon = ttk.Scrollbar(khungbang, orient = tk.VERTICAL, command = tree.yview)
             tree.configure(yscrollcommand = thanhcuon.set)
             tree.pack(side = tk.LEFT, fill = tk.BOTH, expand = True)
             thanhcuon.pack(side = tk.RIGHT, fill = tk.Y)
@@ -1551,46 +1588,104 @@ class GiaoDienHienThi:
             ttk.Label(o_, text = phimtat, style = "Phim.TLabel").pack(anchor = tk.W, pady = (4, 0))
             self.tree_muctieus[khoa] = tree
 
-        # Đang bật PK thì người chơi / bảo thú PK được không bị 2 danh sách trên lọc (vd đi ăn Trộm Bảo Phi Tặc, gặp người PK được vẫn đánh trước)
-        def on_pkbodanhsachten():
-            hwnd = self.get_selected_hwnd()
-            if hwnd:
-                self.command_dict[hwnd] = "battat_chonmuctieu:_is_pkbodanhsachten"
-
-        ttk.Checkbutton(nhom, text = "Bật PK thì vẫn đánh người chơi / bảo thú PK được (không theo 2 danh sách trên, ưu tiên hơn quái)",
-                        variable = self.vars["pkbodanhsachten"], command = on_pkbodanhsachten).grid(
-            row = 1, column = 0, columnspan = 2, sticky = tk.W, pady = (6, 0))
-
-        hang = ttk.Frame(nhom)
+        hang = ttk.Frame(khung)
         hang.grid(row = 2, column = 0, columnspan = 2, sticky = tk.EW, pady = (8, 0))
         self.lbl_trangthaimuctieu = tk.Label(hang, text = "", fg = MAUCHU_PHU, anchor = tk.W)
         self.lbl_trangthaimuctieu.pack(side = tk.LEFT, fill = tk.X, expand = True)
+        ttk.Button(hang, text = "Đóng", command = hop.withdraw).pack(side = tk.RIGHT, padx = (8, 0))
         self._gantooltip(ttk.Button(hang, text = "Áp dụng 2 danh sách này cho tất cả nhân vật", command = lambda: self._guidanhsachmuctieu(is_tatca = True)),
                          "Chép 2 danh sách Tấn công / Bỏ qua đang hiện sang mọi nhân vật đang chạy Foxia (thay danh sách cũ của họ)").pack(side = tk.RIGHT)
         # (hwnd, {"tancong": [...], "boqua": [...]}) đang hiện
         self._muctieudanghien = (None, {"tancong": [], "boqua": []})
 
         # Mục tiêu bot tự bỏ qua theo id (bị chặn, kẹt tường, đánh không trúng, đi tới mãi không thấy): xoá khi bỏ nhầm để đánh lại ngay
-        nhom = self._taonhom(tab, "Đang tự bỏ qua (của nhân vật đang chọn)")
-        nhom.columnconfigure(0, weight = 1)
-        khung = ttk.Frame(nhom)
-        khung.grid(row = 0, column = 0, columnspan = 2, sticky = tk.NSEW)
-        self.tree_muctieuboqua = BangCatChu(khung, columns = ("ten", "id", "lydo", "conlai"), show = "headings", height = 5, selectmode = "extended")
+        hop, khung = self._taohopmuctieu("Đang tự bỏ qua")
+        self.hop_muctieuboqua = hop
+        khung.rowconfigure(1, weight = 1)
+        khungbang = ttk.Frame(khung)
+        khungbang.grid(row = 1, column = 0, sticky = tk.NSEW)
+        self.tree_muctieuboqua = BangCatChu(khungbang, columns = ("ten", "id", "lydo", "conlai"), show = "headings", height = 12, selectmode = "extended")
         for cot, tieude, rong, canh in (("ten", "Tên", 180, tk.W), ("id", "ID", 90, tk.W), ("lydo", "Lý do", 170, tk.W), ("conlai", "Còn lại", 70, tk.E)):
             self.tree_muctieuboqua.heading(cot, text = tieude)
             self.tree_muctieuboqua.column(cot, width = self._px(rong), anchor = canh)
-        thanhcuon = ttk.Scrollbar(khung, orient = tk.VERTICAL, command = self.tree_muctieuboqua.yview)
+        thanhcuon = ttk.Scrollbar(khungbang, orient = tk.VERTICAL, command = self.tree_muctieuboqua.yview)
         self.tree_muctieuboqua.configure(yscrollcommand = thanhcuon.set)
         self.tree_muctieuboqua.pack(side = tk.LEFT, fill = tk.BOTH, expand = True)
         thanhcuon.pack(side = tk.RIGHT, fill = tk.Y)
         self.tree_muctieuboqua.bind("<Delete>", lambda e: self._xoamuctieuboqua())
-        hangnut = ttk.Frame(nhom)
-        hangnut.grid(row = 1, column = 0, columnspan = 2, sticky = tk.W, pady = (4, 0))
+        hangnut = ttk.Frame(khung)
+        hangnut.grid(row = 2, column = 0, sticky = tk.EW, pady = (8, 0))
         self._gantooltip(ttk.Button(hangnut, text = "Xoá", command = self._xoamuctieuboqua),
                          "Thôi bỏ qua các mục tiêu đang chọn: Foxia đánh lại ngay (phím Delete)").pack(side = tk.LEFT, padx = (0, 4))
         self._gantooltip(ttk.Button(hangnut, text = "Xoá hết", command = lambda: self._xoamuctieuboqua(is_tatca = True)),
                          "Thôi bỏ qua mọi mục tiêu trong bảng này").pack(side = tk.LEFT)
         ttk.Label(hangnut, text = "Xoá = Foxia thôi bỏ qua, đánh lại ngay", style = "Phu.TLabel").pack(side = tk.LEFT, padx = (8, 0))
+        ttk.Button(hangnut, text = "Đóng", command = hop.withdraw).pack(side = tk.RIGHT)
+        self._capnhattomtatmuctieu()
+
+    def _taohopmuctieu(self, tieude):
+        # Cửa sổ tạo sẵn rồi ẩn (giống cửa sổ thiết lập việc): đóng / Esc chỉ ẩn. Dòng đầu là nhân vật đang chọn
+        hop = tk.Toplevel(self.root)
+        hop.withdraw()
+        hop.title(tieude)
+        hop.transient(self.root)
+        hop.attributes("-topmost", self.is_ghim)
+        hop.protocol("WM_DELETE_WINDOW", hop.withdraw)
+        hop.bind("<Escape>", lambda e: hop.withdraw())
+        khung = ttk.Frame(hop, padding = 12)
+        khung.pack(fill = tk.BOTH, expand = True)
+        khung.columnconfigure(0, weight = 1)
+        hop._lbl_nhanvat = ttk.Label(khung, text = "", font = (FONTCHU, COCHU, "bold"))
+        hop._lbl_nhanvat.grid(row = 0, column = 0, columnspan = 2, sticky = tk.W, pady = (0, 6))
+        self._hopmuctieus = getattr(self, "_hopmuctieus", []) + [hop]
+        return hop, khung
+
+    def _mohopmuctieu(self, hop = None):
+        hop = hop or self.hop_muctieu
+        for khac in self._hopmuctieus:
+            if khac is not hop and khac.state() != "withdrawn":
+                khac.withdraw()
+        self._capnhattomtatmuctieu()
+        tomaunut(hop)
+        if hop.state() == "withdrawn":
+            canhgiua(hop, self.root)
+        hop.deiconify()
+        doithanhtieude(hop, self.is_chedotoi)
+        dualentren(hop, self.is_ghim)
+
+    def _mohopmuctieuboqua(self):
+        self._mohopmuctieu(self.hop_muctieuboqua)
+
+    def _chutooltipmuctieu(self, khoa):
+        if khoa == "tuboqua":
+            tens = [f"{self.tree_muctieuboqua.set(iid, 'ten')} ({self.tree_muctieuboqua.set(iid, 'lydo')})" for iid in self.tree_muctieuboqua.get_children()]
+        else:
+            tens = list(self._muctieudanghien[1][khoa])
+        if not tens:
+            return "Trống. Bấm để sửa"
+        return "\n".join(tens[:40] + ([f"... và {len(tens) - 40} tên nữa"] if len(tens) > 40 else [])) + "\n\nBấm để sửa"
+
+    def _capnhattomtatmuctieu(self):
+        # Dòng tóm tắt ở tab Chiến đấu + tên nhân vật trên đầu 2 cửa sổ (chỉ config khi chữ đổi, update_ui gọi liên tục)
+        if not getattr(self, "lbl_tomtatmuctieus", None) or not hasattr(self, "tree_muctieuboqua"):
+            return
+        danhsachs = self._muctieudanghien[1]
+        tuboquas = [self.tree_muctieuboqua.set(iid, "ten") for iid in self.tree_muctieuboqua.get_children()]
+        chus = {
+            "tancong": "⚔️ Tấn công: " + (f"({len(danhsachs['tancong'])}) " + ", ".join(danhsachs["tancong"]) if danhsachs["tancong"] else "trống = đánh hết"),
+            "boqua": "🚫 Bỏ qua: " + (f"({len(danhsachs['boqua'])}) " + ", ".join(danhsachs["boqua"]) if danhsachs["boqua"] else "trống"),
+            "tuboqua": "⏳ Đang tự bỏ qua: " + (f"({len(tuboquas)}) " + ", ".join(tuboquas) if tuboquas else "không có"),
+        }
+        for khoa, chu in chus.items():
+            lbl = self.lbl_tomtatmuctieus[khoa]
+            if lbl.cget("text") != chu:
+                lbl.config(text = chu)
+        hwnd = self.get_selected_hwnd()
+        info = (self.shared_data.get(hwnd) or {}) if hwnd else {}
+        chu = f"Nhân vật: {info.get('tennhanvat') or '?'}" if hwnd else "Chưa chọn nhân vật trong danh sách"
+        for hop in self._hopmuctieus:
+            if hop._lbl_nhanvat.cget("text") != chu:
+                hop._lbl_nhanvat.config(text = chu)
 
     def _hiendanhsachmuctieu(self, hwnd, danhsachs):
         for khoa, tree in self.tree_muctieus.items():
@@ -1600,6 +1695,7 @@ class GiaoDienHienThi:
                 tree.insert("", tk.END, iid = ten, values = (ten,), tags = ("ten",))
             tree.selection_set([t for t in dangchon if tree.exists(t)])
         self._muctieudanghien = (hwnd, {k: list(v) for k, v in danhsachs.items()})
+        self._capnhattomtatmuctieu()
 
     def _guidanhsachmuctieu(self, danhsachs = None, is_tatca = False):
         # Gửi 2 danh sách cho nhân vật đang chọn (hoặc mọi nhân vật), hiện ngay, chờ bot nhận (_danhsachmuctieudanglu) khỏi bị nạp lại cũ
@@ -1645,12 +1741,14 @@ class GiaoDienHienThi:
         if is_tatca:
             self.command_dict[hwnd] = "xoa_muctieuboqua:all"
             self.tree_muctieuboqua.delete(*self.tree_muctieuboqua.get_children())
+            self._capnhattomtatmuctieu()
             return
         chon = self.tree_muctieuboqua.selection()
         if not chon:
             return
         self.command_dict[hwnd] = "xoa_muctieuboqua:" + json.dumps([int(iid) for iid in chon])
         self.tree_muctieuboqua.delete(*chon)
+        self._capnhattomtatmuctieu()
 
     def _capnhatmuctieuboqua(self, info):
         # Giữ dòng đang chọn khi làm mới (iid = id đối tượng)
@@ -1669,6 +1767,7 @@ class GiaoDienHienThi:
             else:
                 tree.insert("", tk.END, iid = iid, values = giatri)
         tree.selection_set([t for t in dangchon if tree.exists(t)])
+        self._capnhattomtatmuctieu()
 
     def _capnhatdanhsachmuctieu(self, hwnd, info):
         tancongs = list(info.get("_tenmuctieutancongs") or [])
@@ -1959,8 +2058,30 @@ class GiaoDienHienThi:
 
         self.cbo_muctieutheosau.bind("<<ComboboxSelected>>", on_chon_muctieutheosau)
 
+        # Người dự phòng: người trên không khả dụng (vd chọn trưởng nhóm mà không có nhóm) thì theo người này (người dùng 2026-12-03)
+        hangmuctieudu = ttk.Frame(nhom)
+        hangmuctieudu.grid(row = 2, column = 0, columnspan = 2, sticky = tk.EW, padx = (22, 0), pady = (0, 2))
+        ttk.Label(hangmuctieudu, text = "Dự phòng:").pack(side = tk.LEFT)
+        self.str_muctieutheosaudu = tk.StringVar(value = TEN_MUCTIEUDUKHONG)
+        self.cbo_muctieutheosaudu = ttk.Combobox(hangmuctieudu, textvariable = self.str_muctieutheosaudu, state = "readonly", height = 20,
+                                                 postcommand = self._napdanhsachmuctieutheosaudu)
+        self.cbo_muctieutheosaudu.pack(side = tk.LEFT, fill = tk.X, expand = True, padx = (4, 0))
+
+        def on_chon_muctieutheosaudu(event = None):
+            hwnd = self.get_selected_hwnd()
+            chon = self._muctieutheosaudu_map.get(self.str_muctieutheosaudu.get())
+            if hwnd and chon is not None:
+                idmuctieu, tenmuctieu = chon
+                self.command_dict[hwnd] = f"set_muctieutheosaudu:{idmuctieu}|{tenmuctieu}"
+                self._muctieutheosauduchoxacnhan = (hwnd, idmuctieu, time.time())
+            self.root.focus_set()
+
+        self.cbo_muctieutheosaudu.bind("<<ComboboxSelected>>", on_chon_muctieutheosaudu)
+        self._taohuongdan(hangmuctieudu, "Người trên không khả dụng (chọn trưởng nhóm mà không ở trong nhóm / mình là trưởng nhóm, "
+                                         "nhân vật đã chọn không chạy cùng máy, không cùng nhóm, không thấy xung quanh) thì theo người này.")
+
         hangkhoangcach = ttk.Frame(nhom)
-        hangkhoangcach.grid(row = 2, column = 0, columnspan = 2, sticky = tk.W, padx = (22, 0), pady = (0, 4))
+        hangkhoangcach.grid(row = 3, column = 0, columnspan = 2, sticky = tk.W, padx = (22, 0), pady = (0, 4))
         ttk.Label(hangkhoangcach, text = "Khoảng cách tối đa tới người theo sau:").pack(side = tk.LEFT)
 
         def on_khoangcach_change(hwnd = None):
@@ -3083,11 +3204,47 @@ class GiaoDienHienThi:
                           "Không xét trong thành (7 nước, Lạc Ấp, làng Tân Thủ Thôn) / khu nhà môn phái.\n"
                           "Khi gặp GM: lúc không bật PK. Khi bật PK (cùng dòng): đang bật PK (màu PK khác Hoà bình, ở bản đồ cho PK) thì dùng ô này "
                           "thay ô Khi gặp GM. Mỗi acc xét theo PK của chính nó.\n"
-                          "Nhân vật thấy GM luôn báo cho acc khác cùng bản đồ, mỗi acc làm theo ô của chính nó:\n"
-                          "• Tạm ngưng cả máy: ngưng 10 phút, acc khác thấy cũng ngưng theo, chặn tự đăng nhập / mở lại client cả máy.\n"
-                          "• Chỉ tạm ngưng nhân vật thấy: chỉ ngưng khi chính nó thấy, acc khác thấy thì kệ, không chặn đăng nhập acc khác.\n"
+                          "Ô này chỉ quyết định nhân vật TỰ THẤY GM làm gì; nó luôn báo cho acc khác cùng bản đồ, acc khác làm theo ô "
+                          "Khi nhân vật khác gặp GM bên dưới. Gợi ý: người thấy GM đầu tiên đừng dừng (dừng ngay lúc GM tới là lộ), "
+                          "chọn Tấn công tối giản; acc khác Tạm ngưng cả máy.\n"
+                          "• Tạm ngưng cả máy: ngưng 10 phút, chặn tự đăng nhập / mở lại client cả máy.\n"
+                          "• Chỉ tạm ngưng nhân vật thấy: chỉ nó ngưng, không chặn đăng nhập acc khác.\n"
                           "• Tấn công tối giản: không ngưng, đánh tối giản (gấp 10 lần ô Tối giản), vẫn báo và vẫn chặn tự đăng nhập cả máy.\n"
                           "• Chỉ cảnh báo: không ngưng, chỉ báo (1 lần mỗi 10 phút), vẫn chặn tự đăng nhập cả máy.\n"
+                          "• Bỏ qua: không làm gì.")
+
+        # Nhân vật khác (cùng máy, cùng bản đồ) gặp GM: ô riêng (CHIENLUOCGMKHAC_MAP, người dùng 2026-12-03), mặc định Tạm ngưng cả máy
+        hanggmkhac = ttk.Frame(nhom)
+        hanggmkhac.grid(row = 4, column = 0, sticky = tk.W, pady = (4, 0))
+
+        def on_chienluocgmkhac_change(event = None):
+            hwnd = self.get_selected_hwnd()
+            if hwnd:
+                self.command_dict[hwnd] = f"set_chienluocgmkhac:{CHIENLUOCGMKHAC_MAP.get(self.cbo_chienluocgmkhac.get(), CHIENLUOCNGUOILA_TATCA)}"
+
+        ttk.Label(hanggmkhac, text = "Khi nhân vật khác gặp GM:").pack(side = tk.LEFT)
+        self.cbo_chienluocgmkhac = ttk.Combobox(hanggmkhac, state = "readonly", width = 30, values = list(CHIENLUOCGMKHAC_MAP))
+        self.cbo_chienluocgmkhac.set(next(iter(CHIENLUOCGMKHAC_MAP)))
+        self.cbo_chienluocgmkhac.pack(side = tk.LEFT, padx = 4)
+        self.cbo_chienluocgmkhac.bind("<<ComboboxSelected>>", on_chienluocgmkhac_change)
+
+        # Mình đang bật PK: ô riêng (người dùng 2026-12-03), mặc định Tấn công tối giản
+        def on_chienluocgmkhacpk_change(event = None):
+            hwnd = self.get_selected_hwnd()
+            if hwnd:
+                self.command_dict[hwnd] = f"set_chienluocgmkhacpk:{CHIENLUOCGMKHAC_MAP.get(self.cbo_chienluocgmkhacpk.get(), CHIENLUOCNGUOILA_TOIGIAN)}"
+
+        ttk.Label(hanggmkhac, text = "Khi bật PK:").pack(side = tk.LEFT, padx = (8, 0))
+        self.cbo_chienluocgmkhacpk = ttk.Combobox(hanggmkhac, state = "readonly", width = 20, values = list(CHIENLUOCGMKHAC_MAP))
+        self.cbo_chienluocgmkhacpk.set(next(t for t, m in CHIENLUOCGMKHAC_MAP.items() if m == CHIENLUOCNGUOILA_TOIGIAN))
+        self.cbo_chienluocgmkhacpk.pack(side = tk.LEFT, padx = 4)
+        self.cbo_chienluocgmkhacpk.bind("<<ComboboxSelected>>", on_chienluocgmkhacpk_change)
+        self._taohuongdan(hanggmkhac,
+                          "Một nhân vật khác chạy bot cùng máy, cùng bản đồ thấy GM thì nhân vật này làm theo dòng này (không xét dòng Khi gặp GM). "
+                          "Nhân vật này đang bật PK (màu PK khác Hoà bình, ở bản đồ cho PK) thì dùng ô Khi bật PK cùng dòng (mặc định Tấn công "
+                          "tối giản: đang đánh nhau mà đứng yên là chết và lộ):\n"
+                          "• Tạm ngưng cả máy: ngưng theo ngay (10 phút), chặn tự đăng nhập / mở lại client cả máy.\n"
+                          "• Tấn công tối giản: không ngưng, đánh tối giản (gấp 10 lần ô Tối giản) tính từ lần cuối nhân vật kia thấy.\n"
                           "• Bỏ qua: không làm gì.")
 
     def _capnhatnhomnguoila(self, info, widgetdangfocus):
@@ -3103,6 +3260,12 @@ class GiaoDienHienThi:
         chu = next((ten for ten, ma in CHIENLUOCGM_MAP.items() if ma == info.get("_chienluocgmpk", CHIENLUOCNGUOILA_TATCA)), None)
         if chu and self.cbo_chienluocgmpk.get() != chu:
             self.cbo_chienluocgmpk.set(chu)
+        chu = next((ten for ten, ma in CHIENLUOCGMKHAC_MAP.items() if ma == info.get("_chienluocgmkhac", CHIENLUOCNGUOILA_TATCA)), None)
+        if chu and self.cbo_chienluocgmkhac.get() != chu:
+            self.cbo_chienluocgmkhac.set(chu)
+        chu = next((ten for ten, ma in CHIENLUOCGMKHAC_MAP.items() if ma == info.get("_chienluocgmkhacpk", CHIENLUOCNGUOILA_TOIGIAN)), None)
+        if chu and self.cbo_chienluocgmkhacpk.get() != chu:
+            self.cbo_chienluocgmkhacpk.set(chu)
         for khoa, spin in self._spin_nguoilas.items():
             if widgetdangfocus == spin or f"_{khoa}" not in info:
                 continue
@@ -4560,7 +4723,7 @@ class GiaoDienHienThi:
 
     def _popupdangmo(self):
         # Cửa sổ thiết lập việc đang mở (None nếu không có): hộp hỏi con lấy nó làm cha để nổi lên trên
-        return next((p["hop"] for p in self._popupviecs.values() if p["hop"].state() == "normal"), None)
+        return next((h for h in [p["hop"] for p in self._popupviecs.values()] + self._hopmuctieus if h.state() == "normal"), None)
 
     def _chahopthoai(self):
         return self._popupdangmo() or self.root
@@ -6222,7 +6385,7 @@ class GiaoDienHienThi:
         if info.get("_idbandocandi"):
             return f"Đi tới {laytenbando(info['_idbandocandi'])}"
         if info.get("_is_tudongtheosau"):
-            return f"Theo sau {info.get('_tenmuctieutheosau') or 'trưởng nhóm'}"
+            return f"Theo sau {info.get('_tenmuctieutheosaudangtheo') or info.get('_tenmuctieutheosau') or 'trưởng nhóm'}"
         if info.get("status") == "Đã chết":
             return "Chờ hồi sinh"
         is_danh = info.get("_is_tudongsudungkynang")
@@ -6656,6 +6819,7 @@ class GiaoDienHienThi:
         self._capnhatdanhsachmuctieu(hwnd_to_show, info)
         self._capnhatmuctieuboqua(info)
         self._capnhatmuctieutheosau(hwnd_to_show, info)
+        self._capnhatmuctieutheosaudu(hwnd_to_show, info)
 
         self._capnhatlotrinhmau(hwnd_to_show, info, idbando, tenbando)
         self._capnhatdiemdanh(info)
@@ -6682,6 +6846,39 @@ class GiaoDienHienThi:
         self._muctieutheosau_map = {self._tenhienthimuctieutheosau(idnguoichoi, ten): (idnguoichoi, ten)
                                     for idnguoichoi, ten in sorted(danhsach.items(), key = lambda x: (x[0] != 0, x[1].lower()))}
         self.cbo_muctieutheosau.config(values = list(self._muctieutheosau_map))
+
+    def _napdanhsachmuctieutheosaudu(self):
+        # Như _napdanhsachmuctieutheosau, thêm "(Không)" đầu danh sách
+        hwnd = self.get_selected_hwnd()
+        info = self.shared_data.get(hwnd) if hwnd else None
+        if not isinstance(info, dict):
+            return
+        danhsach = {0: ""}
+        if (info.get("_idmuctieutheosaudu") or 0) > 0:
+            danhsach[info["_idmuctieutheosaudu"]] = info.get("_tenmuctieutheosaudu") or ""
+        for idcuaso, infokhac in list(self.shared_data.items()):
+            if idcuaso != hwnd and isinstance(infokhac, dict) and infokhac.get("idnguoichoi"):
+                danhsach[infokhac["idnguoichoi"]] = infokhac.get("tennhanvat") or ""
+        danhsach.pop(info.get("idnguoichoi"), None)
+        self._muctieutheosaudu_map = {TEN_MUCTIEUDUKHONG: (-1, "")}
+        self._muctieutheosaudu_map.update((self._tenhienthimuctieutheosau(idnguoichoi, ten), (idnguoichoi, ten))
+                                          for idnguoichoi, ten in sorted(danhsach.items(), key = lambda x: (x[0] != 0, x[1].lower())))
+        self.cbo_muctieutheosaudu.config(values = list(self._muctieutheosaudu_map))
+
+    def _capnhatmuctieutheosaudu(self, hwnd_to_show, info):
+        iddu = info.get("_idmuctieutheosaudu", -1)
+        iddu = -1 if iddu is None else iddu
+        chonxacnhan = self._muctieutheosauduchoxacnhan
+        if chonxacnhan:
+            hwndchon, idchon, thoidiemchon = chonxacnhan
+            if hwndchon == hwnd_to_show and idchon != iddu and time.time() - thoidiemchon < 3.:
+                return
+            self._muctieutheosauduchoxacnhan = None
+        tendu = info.get("_tenmuctieutheosaudu") or ""
+        tenhienthi = TEN_MUCTIEUDUKHONG if iddu < 0 else self._tenhienthimuctieutheosau(iddu, tendu)
+        if self.str_muctieutheosaudu.get() != tenhienthi:
+            self._muctieutheosaudu_map.setdefault(tenhienthi, (iddu, tendu))
+            self.str_muctieutheosaudu.set(tenhienthi)
 
     def _capnhatmuctieutheosau(self, hwnd_to_show, info):
         idmuctieu = info.get("_idmuctieutheosau", 0)

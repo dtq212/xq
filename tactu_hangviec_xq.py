@@ -141,7 +141,7 @@ class TacTuHangViec:
         if self._idbandocandi:
             return "Đi tới bản đồ chọn tay"
         if self._is_tudongtheosau:
-            return f"Theo sau {self._tenmuctieutheosau or 'trưởng nhóm'}"
+            return f"Theo sau {self.get_tenmuctieutheosaudangtheo()}"
         if self._is_tudongdichuyendiemdanhxungquanh:
             return "Farm theo lộ trình điểm đánh"
         return "Không làm nhiệm vụ"

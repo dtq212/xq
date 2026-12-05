@@ -208,15 +208,18 @@
         "Thức Ăn Bảo Thú Cao Cấp",
         "Chuông Hám Thiên Cao Cấp",
         "Nhiếp Hồn Linh Cao Cấp",
-        "Cửu Long Thần Hỏa Trảo Cao Cấp"
+        "Cửu Long Thần Hỏa Trảo Cao Cấp",
+        "Nguyên Phách",
+        "Nhiếp Hồn Thạch",
+        "Thịt Bò"
       ],
       "tenchua": [],
       "loai": [],
+      "honghong": false,
       "mota": [],
       "mau": [],
       "nhanvat": [],
-      "khi": [],
-      "honghong": false
+      "khi": []
     },
     {
       "bat": true,
@@ -757,7 +760,9 @@
         "Cương Thi Phù",
         "Bắp",
         "Trứng Gà",
-        "Lam Ma Chi Lệ"
+        "Lam Ma Chi Lệ",
+        "Nguyên Phách",
+        "Thịt Bò"
       ],
       "tenchua": [],
       "trangbi": false,

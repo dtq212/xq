@@ -22,6 +22,12 @@ from thongbao_xq import baosuco
 THOIGIANBAODUNGCHO = 60.
 # Tự bật Đội ngũ đi theo của game (action_tudongtheosaunhomgame): chưa có hiệu ứng thì gửi lại "team follow" cách nhau chừng này giây
 THOIGIANGUILAITHEOSAUNHOMGAME = 10.
+# Hết thứ đánh mà client chưa tự đuổi theo: cách người được theo quá chừng này ô thì Đội ngũ đi theo của game coi như không kéo
+# (người dùng ước "tầm 8 ô"; log 2026-12-03 thấy client bắt đầu đuổi ở 13.9 / 16.6 ô => tạm 16, đo thêm qua log [THEO SAU NHÓM GAME]
+# client bắt đầu đuổi) => Theo sau của bot đi. Client chưa đuổi chủ yếu do người được theo đứng yên (chưa có gói vị trí), không do xa
+KHOANGCACHTHEOSAUNHOMGAMETOIDA = 16.
+# Hết mục tiêu + hết quái chờ chọn liên tục chừng này giây mới coi là hết thứ đánh (kéo về / trả cờ cho game kéo)
+THOIGIANXACNHANHETTHUDANHTHEOSAU = 2.
 # Bật lộ trình mà chưa có điểm nào: dò bản đồ như Phong Yêu Kính (_dobandokhonglotrinh), tới điểm trong chừng này ô / quá chừng này giây
 # thì sang điểm kế
 KHOANGCACHTOIDIEMDO = 3.
@@ -597,6 +603,12 @@ class TacTuDiChuyen:
             # Không còn mục tiêu quanh mình: đi tới mục tiêu nhân vật khác cùng máy đang thấy (đã kẹp trong vùng quanh người theo sau)
             yeucauduocchon = self._yeucautimmuctieuchung
             lydochon = "TÌM MỤC TIÊU CHUNG"
+        elif self._yeucautheosau and (lydogiuvung := self._lydogiuvungdanhtheosau(diachimuctieudangchon)):
+            # Người dùng 2026-12-03: kéo về người theo sau chỉ khi chắc chắn hết thứ đánh được. Mục tiêu đã lọc theo vùng quanh người
+            # theo sau nên không sợ đi xa; trước đây lúc vòng kỹ năng chưa ra yêu cầu tấn công (chờ số bay / hoạt ảnh) hay quái mới
+            # đang chờ đủ giây để chọn thì THEO SAU thắng => chạy về 1-2 bước rồi quay ra đánh (giật, lộ). Đứng chờ tại chỗ
+            yeucauduocchon = None
+            lydochon = f"THEO SAU: CHƯA VỀ ({lydogiuvung})"
         elif self._yeucautheosau:
             yeucauduocchon = self._yeucautheosau
             lydochon = "THEO SAU"
@@ -624,6 +636,40 @@ class TacTuDiChuyen:
             # (trước đây chờ 2s nên đánh xong / tới điểm đánh là đứng im tới 2s mới đi tiếp)
             yeucauduocchon = self._yeucautudo
             lydochon = "ĐI DẠO (TỰ DO)"
+
+        # Người dùng 2026-12-03: di chuyển theo sau làm như Đội ngũ đi theo của game (ai cũng biết các acc chung máy, kiểu lệch ngang /
+        # đi theo vết / trễ phản ứng không cần nữa). Hết thứ đánh (không mục tiêu, không quái chờ chọn), không việc gì khác, cùng bản đồ
+        # và có hiệu ứng 11 (đã "team follow", ô Tự bật Đội ngũ đi theo) => trả cờ cho client tự kéo; client chưa kéo (họ đứng yên từ lúc
+        # bật cờ, chưa có gói vị trí): trong KHOANGCACHTHEOSAUNHOMGAMETOIDA ô thì đứng chờ game kéo như người thật bật team follow, xa hơn
+        # (game không kéo) thì Theo sau của bot. Không có hiệu ứng 11 (không trong nhóm / chưa team follow) thì Theo sau của bot như cũ
+        is_nhagame = (self._is_tudongtheosau and is_anhhuongboimuctieutheosau and not self._is_dangphutheosau
+                      and (yeucauduocchon is None or lydochon == "THEO SAU")
+                      and not self._lydogiuvungdanhtheosau(diachimuctieudangchon)
+                      and self.moitruong.get_is_cohieuungs({HIEUUNGKYNANG_THEOSAUNHOM}, True))
+        if is_nhagame != self._is_nhatheosauchoclient:
+            self._is_nhatheosauchoclient = is_nhagame
+            self._giucotheosaunhomgame()
+            self.moitruong._inlog("[THEO SAU NHÓM GAME] hết thứ đánh: trả cờ cho client kéo theo" if is_nhagame
+                                  else f"[THEO SAU NHÓM GAME] bot lấy lại điều khiển ({lydochon if yeucauduocchon else 'còn thứ đánh / không theo sau'})")
+        if is_nhagame:
+            is_clientduoi = self.moitruong.get_is_clientdangtheosaunhom()
+            toadotheosau = self._laytoadomuctieutheosau()
+            khoangcach = self.moitruong.get_khoangcachdiem(*toadotheosau) if toadotheosau else 0.
+            if is_clientduoi != self._is_clientduoitheosau:
+                # Chẩn đoán tầm kéo của game (KHOANGCACHTHEOSAUNHOMGAMETOIDA chưa đo): lúc client bắt đầu / thôi đuổi, cách bao nhiêu ô
+                self._is_clientduoitheosau = is_clientduoi
+                # Không ghi họ đứng / đi: _is_nguoitheosaudangdi trễ so với gói vị trí (log 03/12 ghi "đứng" lúc client bắt đầu đuổi,
+                # mà người dùng xác nhận họ đứng yên thì client không bao giờ đuổi)
+                self.moitruong._inlog(f"[THEO SAU NHÓM GAME] client {'bắt đầu' if is_clientduoi else 'thôi'} đuổi theo, cách {khoangcach:.1f} ô")
+            if yeucauduocchon:
+                if is_clientduoi:
+                    yeucauduocchon = None
+                    lydochon = "THEO SAU: GAME KÉO"
+                elif khoangcach <= KHOANGCACHTHEOSAUNHOMGAMETOIDA:
+                    yeucauduocchon = None
+                    lydochon = "THEO SAU: CHỜ GAME KÉO"
+                else:
+                    lydochon = "THEO SAU: XA, BOT TỰ ĐI"
 
         diachimuctieudanggom = yeucauduocchon.get("diachimuctieu") if yeucauduocchon else False
         if is_log:
@@ -1119,6 +1165,39 @@ class TacTuDiChuyen:
             self._is_dangvevitritheosau = False
         return
 
+    def _lydogiuvungdanhtheosau(self, diachimuctieudangchon):
+        # Còn thứ đánh được quanh người theo sau thì trả lý do (chưa kéo về), hết thì "" (kéo về như thường). Chỉ xét kéo về cùng bản đồ.
+        # Mục tiêu đang chọn / quái chờ chọn đều đã lọc trong vùng quanh người theo sau (tactu_muctieu), họ đi xa thì tự rơi khỏi danh sách.
+        # Chốt chặn: mình đã cách họ quá khoảng cách cho phép của mục tiêu đang đánh + 1 ô (họ vừa chạy đi, luồng mục tiêu chưa kịp bỏ) thì về
+        lydo = ""
+        if not self._is_dangphutheosau and self._is_tudongsudungkynang:
+            if diachimuctieudangchon and not self.moitruong.get_is_nhanvatdachet(diachimuctieudangchon):
+                lydo = "còn mục tiêu đang chọn"
+            elif time.time() - self._thoidiemconmuctieuchochon < THOIGIANGIUCHOMUCTIEUMOI:
+                lydo = "còn quái chờ chọn"
+            if lydo:
+                toadotheosau = self._laytoadomuctieutheosau()
+                khoangcach = self.moitruong.get_khoangcachdiem(*toadotheosau) if toadotheosau else 0.
+                nguong = self._tinhtoankhoangcachchophepmuctieutheosau(is_muctieuhientai = True) + 1.
+                if khoangcach > nguong:
+                    lydo = ""
+                    if self._lydogiuvungtheosau:
+                        self.moitruong._inlog(f"[THEO SAU] cách người theo sau {khoangcach:.1f} ô > {nguong:.1f}: kéo về dù còn mục tiêu")
+                else:
+                    self._thoidiemconthudanhtheosau = time.time()
+            elif time.time() - self._thoidiemconthudanhtheosau < THOIGIANXACNHANHETTHUDANHTHEOSAU:
+                # Giết xong, con kế chưa kịp hiện là "chờ chọn": chưa coi là hết (log 342/347 2026-12-03 21:32-21:38: ~55% lần trả cờ
+                # cho game bị lấy lại trong < 1s => client kịp kéo nhân vật 1-2 bước rồi quay ra đánh)
+                lydo = "vừa còn thứ đánh"
+        # Log chỉ lúc đổi giữ <-> không giữ (lý do đổi qua lại giữa "mục tiêu đang chọn" / "quái chờ chọn" mỗi con, không cần log)
+        if bool(lydo) != bool(self._lydogiuvungtheosau):
+            if lydo:
+                self.moitruong._inlog(f"[THEO SAU] chưa kéo về: {lydo}")
+            else:
+                self.moitruong._inlog("[THEO SAU] hết thứ đánh được: kéo về như thường")
+        self._lydogiuvungtheosau = lydo
+        return lydo
+
     def _logchotheosau(self, lydo, chitiet = "", is_im = False):
         # Chẩn đoán "theo sau phản ứng chậm" (người dùng 2026-11-26): log 347/359 ở Phong Yêu Kính đứng 3-6s khi trưởng nhóm cách 5-5.7 ô
         # (ngưỡng 3.5) mà không có dòng nào nói lý do. Ghi lý do đứng khi đổi lý do / mỗi 2s nếu vẫn thế.
@@ -1320,14 +1399,70 @@ class TacTuDiChuyen:
         return min(ungviens, key = lambda u: u[0])[1]
 
     def _layidmuctieutheosau(self):
-        # ID người đang được theo sau, 0 nếu không theo ai (tắt, chọn trưởng nhóm mà không có nhóm / chính mình là trưởng nhóm)
+        # ID người đang được theo sau (người chọn chính, không khả dụng thì người dự phòng), 0 nếu không theo ai
+        return self._chonmuctieutheosau()[0]
+
+    def _chonmuctieutheosau(self):
+        # (ID người đang theo, có đọc tọa độ qua thông tin nhóm (trưởng nhóm) không, có phải người dự phòng không). Gọi rất nhiều lần mỗi
+        # lượt (duyệt danh sách đối tượng xung quanh khi kiểm tra người chọn) nên nhớ kết quả 0.5s
         if not self._is_tudongtheosau:
-            return 0
-        if self._idmuctieutheosau:
-            return self._idmuctieutheosau if self._idmuctieutheosau != self.moitruong.get_idnguoichoi() else 0
-        if not self.moitruong.get_is_dangnamtrongnhom() or self.moitruong.get_is_truongnhom():
-            return 0
-        return self.moitruong.get_idnguoichoitruongnhom() or 0
+            return 0, False, False
+        thoidiem, ketqua = self._bonhochonmuctieutheosau
+        if time.time() - thoidiem < 0.5:
+            return ketqua
+        ketqua = self._kiemtramuctieutheosau(self._idmuctieutheosau)
+        if ketqua[0]:
+            ketqua = (ketqua[0], ketqua[1], False)
+        elif self._idmuctieutheosaudu >= 0 and self._idmuctieutheosaudu != self._idmuctieutheosau:
+            du = self._kiemtramuctieutheosau(self._idmuctieutheosaudu)
+            ketqua = (du[0], du[1], bool(du[0]))
+        else:
+            ketqua = (0, False, False)
+        if ketqua[2] != self._is_dangtheosaudu:
+            self._is_dangtheosaudu = ketqua[2]
+            self._diachimuctieutheosau = 0
+            self._bonhotoadomuctieutheosau = (0., False)
+            if ketqua[2]:
+                self.moitruong._inlog(f"[THEO SAU] {self._tenmotmuctieutheosau(self._idmuctieutheosau, self._tenmuctieutheosau)} không khả dụng"
+                                      f" => theo dự phòng {self._tenmotmuctieutheosau(self._idmuctieutheosaudu, self._tenmuctieutheosaudu)}")
+            else:
+                self.moitruong._inlog(f"[THEO SAU] Quay lại theo {self._tenmotmuctieutheosau(self._idmuctieutheosau, self._tenmuctieutheosau)}")
+        self._bonhochonmuctieutheosau = (time.time(), ketqua)
+        return ketqua
+
+    def _kiemtramuctieutheosau(self, idchon):
+        # Một lựa chọn Theo sau còn khả dụng không => (ID người chơi, có phải trưởng nhóm qua thông tin nhóm), (0, False) nếu không.
+        # 0 = trưởng nhóm: cần đang trong nhóm và mình không phải trưởng nhóm. ID cụ thể: đang chạy cùng máy (shared_data còn cập nhật,
+        # bản đồ khác vẫn phù sang được), hoặc cùng nhóm, hoặc đang thấy xung quanh
+        moitruong = self.moitruong
+        idminh = moitruong.get_idnguoichoi()
+        if not idchon:
+            if not moitruong.get_is_dangnamtrongnhom() or moitruong.get_is_truongnhom():
+                return 0, False
+            idtruong = moitruong.get_idnguoichoitruongnhom() or 0
+            return (idtruong, True) if idtruong and idtruong != idminh else (0, False)
+        if idchon == idminh:
+            return 0, False
+        if self._laythongtincuasotheoid(idchon):
+            return idchon, False
+        if moitruong.get_is_dangnamtrongnhom() and idchon in (moitruong.get_danhsachidnguoichoithanhviennhoms() or ()):
+            return idchon, False
+        for diachi in moitruong.get_diachinhanvattontais():
+            if moitruong.get_is_nguoichoi(diachi) and moitruong.get_idnguoichoi(diachi) == idchon:
+                return idchon, False
+        return 0, False
+
+    @staticmethod
+    def _tenmotmuctieutheosau(idchon, ten):
+        if idchon is None or idchon < 0:
+            return "(không)"
+        return (ten or f"ID {idchon}") if idchon else "trưởng nhóm"
+
+    def get_tenmuctieutheosaudangtheo(self):
+        # Tên người đang theo sau để hiển thị (người chính, hoặc "<dự phòng> (dự phòng)" khi đã chuyển qua người dự phòng)
+        if self._is_tudongtheosau and self._is_dangtheosaudu:
+            return f"{self._tenmotmuctieutheosau(self._idmuctieutheosaudu, self._tenmuctieutheosaudu)} (dự phòng)"
+        return self._tenmotmuctieutheosau(self._idmuctieutheosau, self._tenmuctieutheosau)
 
     def _laytoadomuctieutheosau(self):
         # Tọa độ người đang được theo sau, False nếu không theo ai hoặc không biết họ ở đâu.
@@ -1340,11 +1475,11 @@ class TacTuDiChuyen:
         return toado
 
     def _doctoadomuctieutheosau(self):
-        idmuctieu = self._layidmuctieutheosau()
+        idmuctieu, is_quatruongnhom, _ = self._chonmuctieutheosau()
         if not idmuctieu:
             return False
 
-        if not self._idmuctieutheosau:
+        if is_quatruongnhom:
             # Trưởng nhóm: đọc từ thông tin nhóm, có cả khi trưởng nhóm ở ngoài tầm nhìn
             toado = self.moitruong.get_toadotruongnhom()
             if not toado or toado == (65535, 65535) or not any(toado):
@@ -1378,7 +1513,12 @@ class TacTuDiChuyen:
             return
         is_botdieukhien = (self._is_tudongsudungkynang or self._is_tudongtheosau) and not self.get_is_dangtamngung()
         try:
-            if is_botdieukhien:
+            if is_botdieukhien and self._is_nhatheosauchoclient:
+                # Hết thứ đánh, chỉ còn đi theo: trả cờ cho client kéo như Đội ngũ đi theo của game (điều phối di chuyển bật / tắt)
+                if not moitruong.get_is_cotheosaunhomgame():
+                    moitruong.set_is_cotheosaunhomgame(True)
+                self._is_datatcotheosaunhomgame = True
+            elif is_botdieukhien:
                 if moitruong.get_is_cotheosaunhomgame():
                     moitruong.set_is_cotheosaunhomgame(False)
                     if not self._is_datatcotheosaunhomgame:
@@ -1425,7 +1565,8 @@ class TacTuDiChuyen:
         if moitruong.get_is_cohieuungs({HIEUUNGKYNANG_THEOSAUNHOM}, True):
             return
         thanhviens = moitruong.get_danhsachidnguoichoithanhviennhoms()
-        idtheo = self._idmuctieutheosau if self._idmuctieutheosau in thanhviens else moitruong.get_idnguoichoitruongnhom()
+        idtheo = self._layidmuctieutheosau()
+        idtheo = idtheo if idtheo in thanhviens else moitruong.get_idnguoichoitruongnhom()
         if not idtheo or idtheo == moitruong.get_idnguoichoi():
             return
         if moitruong.action_thucthicaulenh2(f"team follow {idtheo}", delay = 0.):
@@ -1437,17 +1578,28 @@ class TacTuDiChuyen:
         self._tenmuctieutheosau = tennguoichoi if self._idmuctieutheosau else ""
         self._diachimuctieutheosau = 0
         self._bonhotoadomuctieutheosau = (0., False)
+        self._bonhochonmuctieutheosau = (0., (0, False, False))
         if self._idmuctieutheosau:
             print(f"[THEO SAU] Theo sau {self._tenmuctieutheosau} (ID {self._idmuctieutheosau})")
         else:
             print("[THEO SAU] Theo sau trưởng nhóm")
 
+    def thietlap_muctieutheosaudu(self, idnguoichoi, tennguoichoi = ""):
+        # Người theo sau dự phòng: -1 = không có, 0 = trưởng nhóm, khác = ID nhân vật
+        self._idmuctieutheosaudu = int(idnguoichoi if idnguoichoi is not None else -1)
+        self._tenmuctieutheosaudu = tennguoichoi if self._idmuctieutheosaudu > 0 else ""
+        self._diachimuctieutheosau = 0
+        self._bonhotoadomuctieutheosau = (0., False)
+        self._bonhochonmuctieutheosau = (0., (0, False, False))
+        print(f"[THEO SAU] Dự phòng: {self._tenmotmuctieutheosau(self._idmuctieutheosaudu, self._tenmuctieutheosaudu)}")
+
     def _laythongtinmuctieutheosaucuasokhac(self):
         # Người đang được theo sau chạy trên cùng máy => thông tin (bản đồ, tọa độ) của cửa sổ đó trong shared_data, không thì None
-        if self.shared_data is None:
-            return None
-        idmuctieu = self._layidmuctieutheosau()
-        if not idmuctieu:
+        return self._laythongtincuasotheoid(self._layidmuctieutheosau())
+
+    def _laythongtincuasotheoid(self, idmuctieu):
+        # Thông tin cửa sổ khác cùng máy đang chạy nhân vật ID idmuctieu (shared_data, còn cập nhật trong 5s), không thì None
+        if self.shared_data is None or not idmuctieu:
             return None
         try:
             danhsach = list(self.shared_data.items())
@@ -2127,7 +2279,7 @@ class TacTuDiChuyen:
             dich = yeucau.get("toadodich") if yeucau else None
             chodich = f" ({round(dich[0])}, {round(dich[1])})" if dich else ""
             buoc = self.get_buocdichuyen()
-            theosau = self._tenmuctieutheosau or (f"ID {self._idmuctieutheosau}" if self._idmuctieutheosau else "?")
+            theosau = self.get_tenmuctieutheosaudangtheo()
             if lydochon == "KHÔNG CÓ" and self.moitruong.get_is_dangvankhi():
                 # Đang vận khí (Hồi Thành Phù / Tín Vật / triệu hồi): giữ hành động đã ghi lúc bắt đầu vận khí
                 return

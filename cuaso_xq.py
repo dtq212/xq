@@ -95,8 +95,7 @@ def khoidong_loopdanhhieumuctieu(danhhieu, tactu, moitruong, stop):
                 # Dòng Theo sau trên cùng (cùng ô "hiện hành động trên đầu"): người được theo 0 = trưởng nhóm
                 theosau = None
                 if tactu._is_hienhanhdongtrendau:
-                    theosau = (tactu._is_tudongtheosau,
-                               (tactu._tenmuctieutheosau or str(tactu._idmuctieutheosau)) if tactu._idmuctieutheosau else "trưởng nhóm")
+                    theosau = (tactu._is_tudongtheosau, tactu.get_tenmuctieutheosaudangtheo())
                 danhhieu.step(tactu._chedohienthongtinmuctieugame, tactu._mauhienthongtinmuctieugame,
                               tactu._hanhdong[0] if tactu._is_hienhanhdongtrendau else "", tactu._is_tatbot, theosau)
         except Exception as e:
@@ -350,6 +349,9 @@ class CuaSo:
                     "_is_dungimdanh": self.tactu._is_dungimdanh,
                     "_idmuctieutheosau": self.tactu._idmuctieutheosau,
                     "_tenmuctieutheosau": self.tactu._tenmuctieutheosau,
+                    "_idmuctieutheosaudu": self.tactu._idmuctieutheosaudu,
+                    "_tenmuctieutheosaudu": self.tactu._tenmuctieutheosaudu,
+                    "_tenmuctieutheosaudangtheo": self.tactu.get_tenmuctieutheosaudangtheo(),
                     "_is_tudongtodoi": self.tactu.get_is_tudongtodoi(),
                     # Thành viên vãng lai: buff nhóm đang thiếu, lúc vào nhóm / nhường slot (trưởng nhóm, vãng lai khác đọc)
                     "_vanglai": self.tactu.get_vanglaishare(),
@@ -376,6 +378,8 @@ class CuaSo:
                     "_is_telegramnguoila": self.tactu._is_telegramnguoila,
                     "_chienluocgm": self.tactu._chienluocgm,
                     "_chienluocgmpk": self.tactu._chienluocgmpk,
+                    "_chienluocgmkhac": self.tactu._chienluocgmkhac,
+                    "_chienluocgmkhacpk": self.tactu._chienluocgmkhacpk,
                     # Chỗ người lạ mình đang tránh (chiến lược tranh): bot cùng bản đồ tránh theo
                     "_toadonguoilas": self.tactu.get_toadonguoilatranh(),
                     # Lần cuối tự thấy người lạ (chiến lược tối giản): bot cùng tổ đội, cùng bản đồ cũng chọn tối giản bật theo
@@ -894,6 +898,13 @@ class CuaSo:
                         self.tactu.thietlap_muctieutheosau(int(idmuctieu), tenmuctieu)
                     except Exception as e:
                         print(f"Lỗi khi chọn người theo sau: {e}")
+                elif isinstance(cmd, str) and cmd.startswith("set_muctieutheosaudu:"):
+                    # set_muctieutheosaudu:<ID người chơi, 0 = trưởng nhóm, -1 = không có>|<tên>
+                    try:
+                        idmuctieu, _, tenmuctieu = cmd.split(":", 1)[1].partition("|")
+                        self.tactu.thietlap_muctieutheosaudu(int(idmuctieu), tenmuctieu)
+                    except Exception as e:
+                        print(f"Lỗi khi chọn người theo sau dự phòng: {e}")
                 elif isinstance(cmd, str) and cmd.startswith("set_danhhieulammoi:"):
                     self.tactu.thietlap_danhhieulammoi(cmd.split(":", 1)[1])
                 elif isinstance(cmd, str) and cmd.startswith("set_khoangcachsudungkynangtamxa:"):
@@ -1051,6 +1062,10 @@ class CuaSo:
                     self.tactu.thietlap_chienluocgm(cmd.split(":", 1)[1])
                 elif isinstance(cmd, str) and cmd.startswith("set_chienluocgmpk:"):
                     self.tactu.thietlap_chienluocgmpk(cmd.split(":", 1)[1])
+                elif isinstance(cmd, str) and cmd.startswith("set_chienluocgmkhac:"):
+                    self.tactu.thietlap_chienluocgmkhac(cmd.split(":", 1)[1])
+                elif isinstance(cmd, str) and cmd.startswith("set_chienluocgmkhacpk:"):
+                    self.tactu.thietlap_chienluocgmkhacpk(cmd.split(":", 1)[1])
                 elif isinstance(cmd, str) and cmd.startswith("set_chienluocnguoila:"):
                     self.tactu.thietlap_chienluocnguoila(cmd.split(":", 1)[1])
                 elif isinstance(cmd, str) and cmd.startswith("set_chienluocnguoilapk:"):

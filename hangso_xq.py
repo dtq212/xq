@@ -463,7 +463,7 @@ CHIENLUOCNGUOILA_MAP = {
 }
 # Khi gặp GM (tên TENGMs / ẩn thân + NGOAITRANGGMs), ô "Khi gặp GM" tab Khác thay ô tích "Ngưng khi gặp GM" (người dùng 2026-12-02).
 # Đang bật PK dùng ô riêng "Khi bật PK" dòng GM cùng các lựa chọn này (_chienluocgmpk, người dùng 2026-12-03 tách hẳn 2 trường hợp).
-# Nhân vật thấy GM luôn công bố cho acc khác, mỗi acc xử lý theo ô của chính nó:
+# Các ô này chỉ quyết định nhân vật TỰ THẤY GM; nó luôn công bố cho acc khác, acc nhận tin làm theo CHIENLUOCGMKHAC_MAP (2026-12-03):
 #   tatca: ngưng THOIGIANTAMNGUNGANTHAN, ngưng theo acc khác thấy, chặn tự đăng nhập cả máy (ô tích cũ bật)
 #   mot: chỉ nhân vật tự thấy ngưng (riêng, không chặn đăng nhập acc khác); acc khác thấy thì kệ
 #   toigian: không ngưng, Tấn công tối giản HESOTOIGIANGM x ô "Tối giản", báo, vẫn chặn tự đăng nhập cả máy (ô tích cũ tắt)
@@ -473,6 +473,13 @@ CHIENLUOCGM_MAP = {
     "Chỉ tạm ngưng nhân vật thấy": CHIENLUOCNGUOILA_MOT,
     "Tấn công tối giản": CHIENLUOCNGUOILA_TOIGIAN,
     "Chỉ cảnh báo": CHIENLUOCNGUOILA_CANHBAO,
+    "Bỏ qua": CHIENLUOCNGUOILA_BOQUA,
+}
+# Khi NHÂN VẬT KHÁC (cùng máy, cùng bản đồ) thấy GM: ô riêng "Khi nhân vật khác gặp GM" (_chienluocgmkhac, người dùng 2026-12-03),
+# mặc định Tạm ngưng cả máy; mình đang bật PK thì ô "Khi bật PK" cùng dòng (_chienluocgmkhacpk, mặc định Tấn công tối giản). Trước đó acc nhận tin làm theo ô Khi gặp GM / Khi bật PK của nó
+CHIENLUOCGMKHAC_MAP = {
+    "Tạm ngưng cả máy": CHIENLUOCNGUOILA_TATCA,
+    "Tấn công tối giản": CHIENLUOCNGUOILA_TOIGIAN,
     "Bỏ qua": CHIENLUOCNGUOILA_BOQUA,
 }
 # Bán kính (ô, đường chim bay) quanh người lạ mà chiến lược "tranh" bỏ quái / điểm đánh; mặc định = vùng nhường quái đồng đội
@@ -648,6 +655,14 @@ THOIGIANCHIASETHONGTINNGUOICHOI = 120.
 THOIGIANLAMMOITHANHVIENBANG = 600.
 SOTHANHVIENBANGTOIDA = 200
 KICHTHUOCTHANHVIENBANG = 0x48
+# Bang của chính mình lấy từ trả lời "org status" (tên bang ở TG_MONPHAI + MP_TENBANG, mình có trong danh sách thành viên), không
+# "desc user <ID mình>" nữa: log 5 acc 2026-12-03 gửi "desc user <ID mình>" mỗi 60s mà không lần nào nhận trả lời, nên bot không
+# biết bang mình, không bao giờ tới bước "org status". Chờ trả lời chừng này giây; chưa biết bang thì hỏi lại sau GIANCACHHOIBANGMINH
+# giây; SOLANKHONGTHAYBANGMINH lần liền không có mình trong danh sách mới coi là không có bang (1 lần trễ mạng mà kết luận ngay thì
+# PK bang đánh cả người cùng bang)
+THOIGIANCHOBANGMINH = 8.
+GIANCACHHOIBANGMINH = 15.
+SOLANKHONGTHAYBANGMINH = 3
 # Máy chủ chỉ trả lời "desc user" khi người đó cách mình trong chừng này ô, xa hơn thì chờ lại gần mới hỏi. 12 vẫn hay bị báo
 # "người chơi quá xa" (người dùng 28/11) => hạ còn 8
 KHOANGCACHHOIBANGPHAI = 8.
@@ -1777,6 +1792,9 @@ CHISOBAOTHUVATPHAM_MAP = {
 # trong luattuido_xq.NHATMACDINH (sửa ở tab Hành trang)
 
 DUAHAU = "Dưa hấu"
+QUETHITNUONG = "Que Thịt Nướng"
+# Thức ăn hồi khí huyết bảo thú giang hồ, tìm theo thứ tự: hết Dưa hấu thì dùng Que Thịt Nướng (người dùng 2026-12-03)
+THUCANHOIKHIHUYETBAOTHUs = (DUAHAU, QUETHITNUONG)
 LAOTUU = "Lão Tửu"
 THUONGPHUONGHAMNGU = "Thượng Phương Hàm Ngư"
 CHUONGHAMTHIEN = "Chuông Hám Thiên"

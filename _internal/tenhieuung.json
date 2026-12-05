@@ -39,6 +39,14 @@
   "mota": "Miễn nhiễm trạng thái Choáng.",
   "ten": "Băng Phách Ngân Tâm"
  },
+ "2421": {
+  "mota": "",
+  "ten": "Tăng 12 ％Thân Thủ ."
+ },
+ "2422": {
+  "mota": "",
+  "ten": "Tăng 20 ％Thân Thủ."
+ },
  "2516": {
   "mota": "",
   "ten": "Trang bị phòng thủ bị phong ấn."
@@ -95,6 +103,10 @@
   "mota": "",
   "ten": "Gia tăng Nội Kháng."
  },
+ "3484": {
+  "mota": "Gia tăng Ngoại Công và Ngoại Kháng.",
+  "ten": "Sinh Tử Thần Lực"
+ },
  "3631": {
   "mota": "Tuyệt kĩ Tàng hình Ẩn thân, tốc di chuyển suy giảm 50％",
   "ten": "Ẩn Thân Thuật"
@@ -108,8 +120,8 @@
   "ten": "Ma Tâm Thuật"
  },
  "4": {
-  "mota": "Mỗi 2 giây hồi phục 40 Pháp Lực",
-  "ten": "Tiểu Pháp Lực Thạch"
+  "mota": "Mỗi 2 giây hồi phục 100 Pháp Lực",
+  "ten": "Đại Pháp Lực Thạch"
  },
  "4033": {
   "mota": "",
@@ -200,8 +212,8 @@
   "ten": "Mù Loà：\n　　Tầm nhìn bị thu hẹp, độ chính xác giảm 50％."
  },
  "9026": {
-  "mota": "",
-  "ten": "Đốt Cháy：\n　　Trong 12 giây không thể sử dụng kĩ năng hồi máu."
+  "mota": "12 miểu nội vô pháp sử dụng pháp thuật khôi phục khí huyết.",
+  "ten": "Đốt cháy"
  },
  "9096": {
   "mota": "",

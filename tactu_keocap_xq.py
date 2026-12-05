@@ -173,12 +173,12 @@ THOIGIANCHOBANGKC = 120.
 # Acc gà bị acc chính mời vào nhóm liên tục quá chừng này giây mà chưa vào: tự rời nhóm cũ / tự gửi "team + <ID chính>" (_vaonhomchinhkc)
 THOIGIANBIMOIKC = 8.
 GIANCACHTUVAONHOMKC = 6.
-# Acc gà tự kiểm tra bang ("desc user <ID mình>", _kiemtrabangkc): trước đây "org join" xong là đánh dấu đã vào bang luôn, join lỗi thì
+# Acc gà tự kiểm tra bang ("org status" có mình trong danh sách thành viên, _kiemtrabangkc; trước 2026-12-03 là "desc user <ID mình>"): trước đây "org join" xong là đánh dấu đã vào bang luôn, join lỗi thì
 # acc chính không mời lại nữa (người dùng báo 2026-11-08). Hỏi lúc bật, sau mỗi lần join GIANCACHKIEMTRABANGSAUJOIN giây, ngoài ra
 # GIANCACHKIEMTRABANG giây 1 lần (sửa dabang lưu cũ sai / bị đá khỏi bang); trả lời hiện ở khung tin hệ thống nên đừng hỏi dày
 GIANCACHKIEMTRABANG = 300.
 GIANCACHKIEMTRABANGSAUJOIN = 3.
-THOIGIANCHOKIEMTRABANG = 5.
+THOIGIANCHOKIEMTRABANG = THOIGIANCHOBANGMINH + 2.
 SOLANHOIBANGLOI = 3
 # Tới bãi chờ acc gà theo sang tối đa chừng này giây rồi mới đánh (có mặt mới được chia kinh nghiệm)
 THOIGIANCHOGATOIBAI = 90.
@@ -2382,7 +2382,7 @@ class TacTuKeoCap:
             self._logkc(f"Đồng ý vào bang ({lenh!r}), chờ kiểm tra lại")
 
     def _kiemtrabangkc(self, s):
-        # Acc gà tự kiểm tra đã vào bang chưa bằng "desc user <ID mình>" (dòng Bang phái), báo dabang cho acc chính theo kết quả thật:
+        # Acc gà tự kiểm tra đã vào bang chưa bằng "org status" (MoiTruong.action_hoibangphaicuaminh), báo dabang cho acc chính theo kết quả thật:
         # chưa vào bang thì acc chính mời lại, vừa "org join" thì hỏi sau GIANCACHKIEMTRABANGSAUJOIN giây, ngoài ra GIANCACHKIEMTRABANG giây
         moitruong = self.moitruong
         now = time.time()
@@ -2404,14 +2404,14 @@ class TacTuKeoCap:
             if s["solanhoibangloi"] <= SOLANHOIBANGLOI:
                 s["lucjoinbang"] = now
             else:
-                self._logkc("⚠️ Hỏi bang (desc user) không thấy trả lời, giữ trạng thái bang cũ")
+                self._logkc("⚠️ Hỏi bang (org status) không thấy trả lời, giữ trạng thái bang cũ")
                 s["solanhoibangloi"] = 0
         lucjoin = s.get("lucjoinbang", 0.)
         if lucjoin and now - lucjoin >= GIANCACHKIEMTRABANGSAUJOIN:
             can = True
         else:
             can = now - s.get("luckiemtrabangxong", -999.) >= GIANCACHKIEMTRABANG
-        if can and moitruong.action_hoibangphaicuaminh():
+        if can and moitruong.action_hoibangphaicuaminh(is_ketluanngay = True):
             s.update(luckiemtrabang = now, luckiemtrabangxong = now, lucjoinbang = 0.)
 
     def _roinhomkhacchinhkc(self, s):

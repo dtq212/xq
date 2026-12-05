@@ -456,9 +456,12 @@ class TacTuHoatDong:
                 continue
             if time.time() - info.get("_thoidiemphathienanthan", 0.) > THOIGIANCHIASEANTHAN:
                 continue
-            chienluocgm = self._laychienluocgm()
+            # Acc khác thấy GM: theo ô "Khi nhân vật khác gặp GM" (_chienluocgmkhac, người dùng 2026-12-03, mặc định tạm ngưng cả máy),
+            # không theo ô Khi gặp GM / Khi bật PK của mình nữa
+            # Mình đang bật PK thì ô "Khi bật PK" cùng dòng (_chienluocgmkhacpk, mặc định tối giản)
+            chienluocgm = self._chienluocgmkhacpk if self._is_dangbatpk() else self._chienluocgmkhac
             if chienluocgm != CHIENLUOCNGUOILA_TATCA and self._is_motaanthan(info.get("_tenanthanphathien")):
-                # Ô Khi gặp GM (bật PK thì ô lúc bật PK, theo PK của chính mình) khác "tạm ngưng cả máy": không ngưng theo acc khác.
+                # Khác "tạm ngưng cả máy": không ngưng theo acc khác.
                 # Chọn tối giản thì đánh kiểu tối giản tới HESOTOIGIANGM x ô "Tối giản" sau lần cuối acc kia thấy
                 if chienluocgm == CHIENLUOCNGUOILA_TOIGIAN:
                     self._battoigiangm(info.get("_thoidiemphathienanthan", 0.) + self._laythoigiantoigiangm(),
